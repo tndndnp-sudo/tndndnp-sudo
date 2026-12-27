@@ -105,7 +105,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: out/*.apk
-          name: Грязь: Арена ${{ github.ref_name }}
+          name: "Грязь: Арена ${{ github.ref_name }}"
           body: |
             Android APK игры «Грязь: Арена».
             Установка: откройте файл на телефоне и разрешите установку из неизвестных источников.
