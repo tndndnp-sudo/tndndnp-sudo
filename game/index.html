@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07070c" />
+    <meta name="description" content="Грязь: Арена — неоновый 3D-шутер от первого лица. Волны роботов, бесконечный бой." />
+    <title>Грязь: Арена</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+
+      <!-- ============ HUD ============ -->
+      <div id="hud" class="hud is-hidden">
+        <div id="vignette" class="vignette"></div>
+        <div id="damageFlash" class="damage-flash"></div>
+
+        <div class="crosshair" id="crosshair">
+          <i class="ch ch-top"></i>
+          <i class="ch ch-bottom"></i>
+          <i class="ch ch-left"></i>
+          <i class="ch ch-right"></i>
+          <i class="ch-dot"></i>
+        </div>
+        <div class="hitmarker" id="hitmarker">
+          <i></i><i></i><i></i><i></i>
+        </div>
+
+        <div class="top-bar">
+          <div class="wave-block">
+            <span class="label">ВОЛНА</span>
+            <span id="waveValue" class="value">1</span>
+          </div>
+          <div class="wave-progress"><i id="waveProgress"></i></div>
+          <div class="score-block">
+            <span class="label">ОЧКИ</span>
+            <span id="scoreValue" class="value">0</span>
+          </div>
+        </div>
+
+        <div class="bottom-left">
+          <div class="vitals">
+            <div class="vital">
+              <span class="vital-icon">♥</span>
+              <div class="vital-body">
+                <div class="vital-bar"><i id="hpBar"></i></div>
+                <span id="hpValue" class="vital-num">100</span>
+              </div>
+            </div>
+            <div class="vital armor">
+              <span class="vital-icon">▣</span>
+              <div class="vital-body">
+                <div class="vital-bar"><i id="armorBar"></i></div>
+                <span id="armorValue" class="vital-num">0</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bottom-right">
+          <div class="ammo-block" id="ammoBlock">
+            <span id="ammoValue" class="ammo-value">30</span>
+            <span class="ammo-max">/ 30</span>
+          </div>
+          <div class="ammo-bar"><i id="ammoBar"></i></div>
+          <div class="reload-hint is-hidden" id="reloadHint">ПЕРЕЗАРЯДКА</div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+        <div class="kill-feed" id="killFeed"></div>
+
+        <button class="hud-pause" id="hudPause" aria-label="Пауза">II</button>
+      </div>
+
+      <!-- ============ ТАЧ-УПРАВЛЕНИЕ ============ -->
+      <div id="touch" class="touch is-hidden">
+        <div id="stickZone" class="stick-zone">
+          <div id="stickBase" class="stick-base"><div id="stickKnob" class="stick-knob"></div></div>
+        </div>
+        <div id="lookZone" class="look-zone"></div>
+        <button id="fireBtn" class="touch-btn fire">ОГОНЬ</button>
+        <button id="jumpBtn" class="touch-btn small jump">↑</button>
+        <button id="reloadBtn" class="touch-btn small reload">↻</button>
+      </div>
+
+      <!-- ============ МЕНЮ ============ -->
+      <div id="menu" class="screen">
+        <div class="screen-inner">
+          <div class="logo">
+            <h1>ГРЯЗЬ<span>:</span>АРЕНА</h1>
+            <p class="tagline">неоновый полигон · волны роботов · выживи как можно дольше</p>
+          </div>
+
+          <button class="btn primary" id="playBtn">ИГРАТЬ</button>
+
+          <div class="settings">
+            <label class="row">
+              <span>Чувствительность</span>
+              <input id="sensInput" type="range" min="20" max="240" value="100" />
+              <b id="sensValue">1.00</b>
+            </label>
+            <label class="row">
+              <span>Качество</span>
+              <select id="qualitySelect">
+                <option value="high">Высокое</option>
+                <option value="low">Быстрое</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="controls-help" id="helpDesktop">
+            <div><kbd>W A S D</kbd><span>движение</span></div>
+            <div><kbd>Мышь</kbd><span>прицел</span></div>
+            <div><kbd>ЛКМ</kbd><span>огонь</span></div>
+            <div><kbd>R</kbd><span>перезарядка</span></div>
+            <div><kbd>Shift</kbd><span>бег</span></div>
+            <div><kbd>Space</kbd><span>прыжок</span></div>
+            <div><kbd>Esc</kbd><span>пауза</span></div>
+          </div>
+          <div class="controls-help is-hidden" id="helpTouch">
+            <div><kbd>Левый стик</kbd><span>движение</span></div>
+            <div><kbd>Свайп справа</kbd><span>прицел</span></div>
+            <div><kbd>ОГОНЬ</kbd><span>стрельба</span></div>
+            <div><kbd>↻</kbd><span>перезарядка</span></div>
+          </div>
+
+          <p class="best">Рекорд: <b id="bestValue">0</b></p>
+        </div>
+      </div>
+
+      <!-- ============ ПАУЗА ============ -->
+      <div id="pause" class="screen is-hidden">
+        <div class="screen-inner compact">
+          <h2>ПАУЗА</h2>
+          <button class="btn primary" id="resumeBtn">ПРОДОЛЖИТЬ</button>
+          <div class="settings">
+            <label class="row">
+              <span>Чувствительность</span>
+              <input id="sensInput2" type="range" min="20" max="240" value="100" />
+              <b id="sensValue2">1.00</b>
+            </label>
+          </div>
+          <button class="btn ghost" id="restartBtn">НАЧАТЬ ЗАНОВО</button>
+          <button class="btn ghost" id="menuBtn">В МЕНЮ</button>
+        </div>
+      </div>
+
+      <!-- ============ КОНЕЦ ИГРЫ ============ -->
+      <div id="over" class="screen is-hidden">
+        <div class="screen-inner compact">
+          <h2 class="dead">ВЫ УНИЧТОЖЕНЫ</h2>
+          <div class="result-grid">
+            <div><span>Волна</span><b id="finalWave">1</b></div>
+            <div><span>Очки</span><b id="finalScore">0</b></div>
+            <div><span>Убито</span><b id="finalKills">0</b></div>
+          </div>
+          <p class="best">Рекорд: <b id="bestValue2">0</b></p>
+          <button class="btn primary" id="againBtn">ЕЩЁ РАЗ</button>
+          <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
+        </div>
+      </div>
+
+      <div id="loader" class="loader">
+        <div class="loader-ring"></div>
+        <span>загрузка арены…</span>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

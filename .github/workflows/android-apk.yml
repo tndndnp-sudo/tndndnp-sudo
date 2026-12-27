@@ -1,0 +1,112 @@
+name: Android APK
+
+# Собирает APK игры «Грязь: Арена» (папка game/) на раннере GitHub.
+# Артефакт gryaz-arena-apk можно скачать со страницы запуска,
+# а при пуше тега вида v0.1.0 он ещё и прикрепляется к релизу.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'game/**'
+      - '.github/workflows/android-apk.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK packages
+        run: |
+          set +e
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tail -5
+          "$SDKMANAGER" --list_installed 2>/dev/null | head -20
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Install dependencies
+        working-directory: game
+        run: npm ci
+
+      - name: Build web bundle
+        working-directory: game
+        run: npm run build
+
+      - name: Add Android platform
+        working-directory: game
+        run: npx cap add android
+
+      - name: Patch Android project (orientation, icons, version)
+        working-directory: game
+        run: node scripts/patch-android.mjs
+
+      - name: Sync web assets
+        working-directory: game
+        run: npx cap sync android
+
+      - name: Gradle build
+        working-directory: game/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          SRC=game/android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$SRC" || { echo "APK не найден"; find game/android/app/build/outputs -type f | head -20; exit 1; }
+          cp "$SRC" "out/gryaz-arena-${GITHUB_SHA::7}.apk"
+          ls -lh out
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gryaz-arena-apk
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          name: Грязь: Арена ${{ github.ref_name }}
+          body: |
+            Android APK игры «Грязь: Арена».
+            Установка: откройте файл на телефоне и разрешите установку из неизвестных источников.
+          fail_on_unmatched_files: true
