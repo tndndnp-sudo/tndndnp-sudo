@@ -345,6 +345,11 @@ class Game {
     if (applied <= 0) return;
     this.ui.damage(applied);
     this.audio.hurt();
+    try {
+      if (navigator.vibrate) navigator.vibrate(35);
+    } catch (err) {
+      /* вибрация не критична */
+    }
     if (dx || dz) {
       this.player.vel.x += dx * 3.2;
       this.player.vel.z += dz * 3.2;

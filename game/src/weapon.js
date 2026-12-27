@@ -103,7 +103,7 @@ export class Weapon {
     this.flashCore = flashCore;
 
     // подсветка оружия — чтобы модель читалась в тени
-    const viewLight = new THREE.PointLight(0xbfe9ff, 6, 3.2, 2);
+    const viewLight = new THREE.PointLight(0xbfe9ff, 1.2, 2.6, 2);
     viewLight.position.set(0.1, 0.25, 0.35);
     root.add(viewLight);
 

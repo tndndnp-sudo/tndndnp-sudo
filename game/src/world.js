@@ -138,7 +138,7 @@ export function buildWorld(scene, options = {}) {
     new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4),
     new THREE.MeshStandardMaterial({
       map: gridTex,
-      color: 0xdfe6ff,
+      color: 0xeaf0ff,
       roughness: 0.72,
       metalness: 0.22,
     }),
@@ -311,7 +311,7 @@ export function buildWorld(scene, options = {}) {
   coreRing.rotation.x = Math.PI / 2.4;
   core.add(coreRing);
 
-  const coreLight = new THREE.PointLight(NEON.violet, 60, 26, 2);
+  const coreLight = new THREE.PointLight(NEON.violet, 80, 26, 2);
   coreLight.position.set(0, 2.4, 0);
   core.add(coreLight);
 
@@ -329,11 +329,14 @@ export function buildWorld(scene, options = {}) {
   });
 
   // ---------- освещение ----------
-  const hemi = new THREE.HemisphereLight(0x8fa4ff, 0x141024, 1.5);
+  const hemi = new THREE.HemisphereLight(0x9db0ff, 0x1a1430, 2.0);
   hemi.position.set(0, 20, 0);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xe8f0ff, 2.3);
+  const ambient = new THREE.AmbientLight(0x7f8db3, 0.5);
+  scene.add(ambient);
+
+  const sun = new THREE.DirectionalLight(0xe8f0ff, 3.0);
   sun.position.set(16, 26, 12);
   sun.castShadow = shadows;
   if (shadows) {
@@ -349,17 +352,17 @@ export function buildWorld(scene, options = {}) {
   }
   scene.add(sun);
 
-  const fillPink = new THREE.PointLight(NEON.pink, 45, 30, 2);
+  const fillPink = new THREE.PointLight(NEON.pink, 60, 30, 2);
   fillPink.position.set(-15, 5, 15);
   scene.add(fillPink);
 
-  const fillCyan = new THREE.PointLight(NEON.cyan, 45, 30, 2);
+  const fillCyan = new THREE.PointLight(NEON.cyan, 60, 30, 2);
   fillCyan.position.set(15, 5, -15);
   scene.add(fillCyan);
 
   animated.push((t) => {
-    fillPink.intensity = 42 + Math.sin(t * 1.7) * 10;
-    fillCyan.intensity = 42 + Math.cos(t * 1.3) * 10;
+    fillPink.intensity = 58 + Math.sin(t * 1.7) * 12;
+    fillCyan.intensity = 58 + Math.cos(t * 1.3) * 12;
   });
 
   // ---------- небо: звёзды и силуэт города ----------
