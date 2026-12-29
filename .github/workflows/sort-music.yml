@@ -63,12 +63,6 @@ jobs:
           gh release download music-inbox -R "$GITHUB_REPOSITORY" -p "$ASSET" -D /tmp/dl --clobber
           ls -lh /tmp/dl
 
-      - name: Диагностика имён в архиве
-        run: |
-          python3 tools/zips-diag.py /tmp/dl /tmp/diag.txt
-          cp /tmp/diag.txt "reports/diag-$(date -u +%H%M).txt" || true
-
-#define step below
       - name: Распаковать (с починкой русских имён)
         run: |
           python3 tools/unzip-songs.py /tmp/dl /tmp/in

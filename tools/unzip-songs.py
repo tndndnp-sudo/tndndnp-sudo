@@ -36,18 +36,14 @@ def safe_parts(name: str) -> list[str]:
 
 def extract(zip_path: Path, out_dir: Path, depth: int = 0, stats: dict | None = None) -> dict:
     stats = stats if stats is not None else {"files": 0, "repaired": 0, "nested": 0}
-    with zipfile.ZipFile(zip_path, metadata_encoding="cp437") as zf:
+    with zipfile.ZipFile(zip_path) as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            if info.flag_bits & 0x800:
-                raw = info.filename.encode("utf-8", "replace")   # в архиве честный UTF-8
-                name = info.filename
-            else:
-                raw = info.filename.encode("cp437", "replace")
-                name = sort_music.decode_name(raw)
-                if name != info.filename:
-                    stats["repaired"] += 1
+            # имя уже может быть корректным — тогда repair_name ничего не меняет
+            name = sort_music.repair_name(info.filename)
+            if name != info.filename:
+                stats["repaired"] += 1
             parts = safe_parts(name)
             if not parts:
                 continue
