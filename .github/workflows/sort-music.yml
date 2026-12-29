@@ -1,0 +1,125 @@
+name: sort-music
+
+# Раскладка архива с песнями по папкам для флешки/магнитофона.
+# Запускается вручную (Actions → sort-music → Run workflow) или пушем в этот файл.
+# Результат — артефакт sorted-music (zip) + отчёт в Summary.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Раскладка: genre | artist | era | mixed"
+        default: "genre"
+      max_per_folder:
+        description: "Максимум треков в папке (0 — без лимита)"
+        default: "99"
+      ascii:
+        description: "Имена папок/файлов латиницей (для дешёвых плееров)"
+        type: boolean
+        default: false
+      fix_tags:
+        description: "Переписать ID3 по разобранным данным"
+        type: boolean
+        default: false
+      source_asset:
+        description: "Имя zip-ассета в релизе music-inbox"
+        default: "default.zip"
+  push:
+    paths:
+      - ".github/workflows/sort-music.yml"
+      - "tools/sort-music.py"
+
+permissions:
+  contents: write
+
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Зависимости
+        run: pip install --quiet mutagen
+
+      - name: Сводка параметров
+        run: |
+          echo "mode=${{ inputs.mode || 'genre' }}"
+          echo "max_per_folder=${{ inputs.max_per_folder || '99' }}"
+          echo "ascii=${{ inputs.ascii }}"
+          echo "fix_tags=${{ inputs.fix_tags }}"
+          df -h / | tail -1
+
+      - name: Скачать архив из релиза
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASSET: ${{ inputs.source_asset || 'default.zip' }}
+        run: |
+          mkdir -p /tmp/dl
+          gh release download music-inbox -R "$GITHUB_REPOSITORY" -p "$ASSET" -D /tmp/dl --clobber
+          ls -lh /tmp/dl
+
+      - name: Распаковать
+        run: |
+          mkdir -p /tmp/in
+          set +e
+          for z in $(find /tmp/dl -name '*.zip'); do
+            unzip -q -o "$z" -d /tmp/in
+          done
+          # вложенные архивы, если есть
+          for z in $(find /tmp/in -name '*.zip' | head -50); do
+            d="${z%.zip}_extracted"
+            mkdir -p "$d" && unzip -q -o "$z" -d "$d"
+          done
+          set -e
+          echo "аудиофайлов: $(find /tmp/in -type f \( -iname '*.mp3' -o -iname '*.flac' -o -iname '*.m4a' -o -iname '*.ogg' -o -iname '*.wma' -o -iname '*.wav' \) | wc -l)"
+          du -sh /tmp/in
+
+      - name: Разложить по папкам
+        run: |
+          MODE="${{ inputs.mode || 'genre' }}"
+          MAX="${{ inputs.max_per_folder || '99' }}"
+          EXTRA=""
+          [ "${{ inputs.ascii }}" = "true" ] && EXTRA="$EXTRA --ascii"
+          [ "${{ inputs.fix_tags }}" = "true" ] && EXTRA="$EXTRA --fix-tags"
+          python3 tools/sort-music.py /tmp/in /tmp/out --mode "$MODE" --max-per-folder "$MAX" $EXTRA
+          rm -rf /tmp/in /tmp/dl
+          du -sh /tmp/out
+
+      - name: Упаковать результат
+        run: |
+          cd /tmp/out
+          zip -q -0 -r /tmp/sorted.zip .
+          ls -lh /tmp/sorted.zip
+          SIZE=$(stat -c%s /tmp/sorted.zip)
+          LIMIT=$((1900*1024*1024))
+          if [ "$SIZE" -gt "$LIMIT" ]; then
+            echo "результат больше 1.9 ГБ — режу на части по 1.75 ГБ"
+            rm -f /tmp/sorted.zip
+            tar -C /tmp/out -cf - . | split -b 1750M --numeric-suffixes=1 --suffix-length=2 - /tmp/sorted-part-
+            ls -lh /tmp/sorted-part-*
+          fi
+
+      - name: Отчёт в Summary
+        if: always()
+        run: |
+          if [ -f /tmp/out/report.md ]; then cat /tmp/out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Выложить артефакт
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sorted-music
+          path: |
+            /tmp/sorted.zip
+            /tmp/sorted-part-*
+            /tmp/out/report.md
+            /tmp/out/report.csv
+            /tmp/out/all-tracks.m3u8
+          compression-level: 0
+          if-no-files-found: warn
+          retention-days: 7
