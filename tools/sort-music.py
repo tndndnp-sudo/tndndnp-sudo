@@ -245,7 +245,10 @@ def bucket_letter(artist: str) -> str:
     name = cleanup(artist).strip()
     if not name or name == UNKNOWN_ARTIST:
         return "99 прочее"
-    return LETTER_INDEX.get(name[0].upper(), "99 прочее")
+    for ch in name:                      # первый осмысленный символ, а не кавычка/пробел
+        if ch.isalnum():
+            return LETTER_INDEX.get(ch.upper(), "99 прочее")
+    return "99 прочее"
 
 
 # ---------------------------------------------------------------- классификация
