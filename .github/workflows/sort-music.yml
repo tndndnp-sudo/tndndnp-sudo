@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Раскладка: genre | artist | era | mixed"
-        default: "genre"
+        description: "Раскладка: letter | genre | artist | era | mixed"
+        default: "letter"
       max_per_folder:
         description: "Максимум треков в папке (0 — без лимита)"
         default: "99"
@@ -48,7 +48,7 @@ jobs:
 
       - name: Сводка параметров
         run: |
-          echo "mode=${{ inputs.mode || 'genre' }}"
+          echo "mode=${{ inputs.mode || 'letter' }}"
           echo "max_per_folder=${{ inputs.max_per_folder || '99' }}"
           echo "ascii=${{ inputs.ascii }}"
           echo "fix_tags=${{ inputs.fix_tags }}"
@@ -81,7 +81,7 @@ jobs:
 
       - name: Разложить по папкам
         run: |
-          MODE="${{ inputs.mode || 'genre' }}"
+          MODE="${{ inputs.mode || 'letter' }}"
           MAX="${{ inputs.max_per_folder || '99' }}"
           EXTRA=""
           [ "${{ inputs.ascii }}" = "true" ] && EXTRA="$EXTRA --ascii"
@@ -89,6 +89,12 @@ jobs:
           python3 tools/sort-music.py /tmp/in /tmp/out --mode "$MODE" --max-per-folder "$MAX" $EXTRA
           rm -rf /tmp/in /tmp/dl
           du -sh /tmp/out
+
+      - name: Список файлов
+        run: |
+          cd /tmp/out
+          find . -type f \( -name '*.mp3' -o -name '*.flac' -o -name '*.m4a' -o -name '*.ogg' -o -name '*.wma' -o -name '*.wav' \) | sed 's|^\./||' | sort > /tmp/tree.txt
+          echo "строк в дереве: $(wc -l < /tmp/tree.txt)"
 
       - name: Упаковать результат
         run: |
@@ -114,8 +120,9 @@ jobs:
         run: |
           if [ -f /tmp/out/report.md ]; then
             mkdir -p reports
-            cp /tmp/out/report.md "reports/report-${{ inputs.mode || 'genre' }}-$(date -u +%Y%m%d-%H%M).md"
-            cp /tmp/out/report.csv "reports/report-${{ inputs.mode || 'genre' }}-$(date -u +%Y%m%d-%H%M).csv" 2>/dev/null || true
+            cp /tmp/out/report.md "reports/report-${{ inputs.mode || 'letter' }}-$(date -u +%Y%m%d-%H%M).md"
+            cp /tmp/tree.txt "reports/tree-${{ inputs.mode || 'letter' }}-$(date -u +%Y%m%d-%H%M).txt" 2>/dev/null || true
+            cp /tmp/out/report.csv "reports/report-${{ inputs.mode || 'letter' }}-$(date -u +%Y%m%d-%H%M).csv" 2>/dev/null || true
             git config user.name "sort-music-bot"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add reports
@@ -128,13 +135,14 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sorted-music-${{ inputs.mode || 'genre' }}
+          name: sorted-music-${{ inputs.mode || 'letter' }}
           path: |
             /tmp/sorted.zip
             /tmp/sorted-part-*
             /tmp/out/report.md
             /tmp/out/report.csv
             /tmp/out/all-tracks.m3u8
+            /tmp/tree.txt
           compression-level: 0
           if-no-files-found: warn
           retention-days: 7

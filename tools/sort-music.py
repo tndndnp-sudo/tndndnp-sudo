@@ -134,6 +134,53 @@ def has_cyrillic(text: str) -> bool:
     return bool(re.search(r"[А-Яа-яЁё]", text or ""))
 
 
+JUNK = [
+    re.compile(r"\(\s*(?:www\.)?[a-z0-9\-]+\.(?:net|com|ru|org|me|cc|io|biz|info)\s*\)", re.I),
+    re.compile(r"\[\s*(?:www\.)?[a-z0-9\-]+\.(?:net|com|ru|org|me|cc|io|biz|info)\s*\]", re.I),
+    re.compile(r"\b(?:hitmo|zaycev|mp3party|muzofond|hotplayer|muzmo|sefon)\b", re.I),
+    re.compile(r"\s*\(\s*\d{1,2}\s*\)\s*$"),          # «(1)», «(2)» — копии файла
+    re.compile(r"_{2,}"),
+    re.compile(r"\s{2,}"),
+]
+
+
+def cleanup(text: str) -> str:
+    """Убирает следы качалок: «(hitmo.net)», «(1)», «___» и лишние пробелы."""
+    out = text or ""
+    for pat in JUNK:
+        out = pat.sub(" ", out)
+    return re.sub(r"\s+", " ", out).strip(" -–—._")
+
+
+# алфавитные группы: папки вида «05 А-Б»
+LETTER_GROUPS = [
+    ("01 0-9 A-F", "0123456789ABCDEF"),
+    ("02 G-L", "GHIJKL"),
+    ("03 M-R", "MNOPQR"),
+    ("04 S-Z", "STUVWXYZ"),
+    ("05 А-Б", "АБ"),
+    ("06 В-Г", "ВГ"),
+    ("07 Д-Е", "ДЕЁ"),
+    ("08 Ж-З", "ЖЗ"),
+    ("09 И-К", "ИЙК"),
+    ("10 Л-М", "ЛМ"),
+    ("11 Н-О", "НО"),
+    ("12 П-Р", "ПР"),
+    ("13 С-Т", "СТ"),
+    ("14 У-Ц", "УФХЦ"),
+    ("15 Ч-Ш", "ЧШ"),
+    ("16 Щ-Я", "ЩЪЫЬЭЮЯ"),
+]
+LETTER_INDEX = {ch: name for name, chars in LETTER_GROUPS for ch in chars}
+
+
+def bucket_letter(artist: str) -> str:
+    name = cleanup(artist).strip()
+    if not name or name == UNKNOWN_ARTIST:
+        return "99 прочее"
+    return LETTER_INDEX.get(name[0].upper(), "99 прочее")
+
+
 # ---------------------------------------------------------------- классификация
 
 GENRE_RULES = [
@@ -196,8 +243,8 @@ def scan(src: Path) -> list[Track]:
             continue
         tags = read_tags(path)
         guess = parse_name(path)
-        artist = tags["artist"] or guess.get("artist", "") or UNKNOWN_ARTIST
-        title = tags["title"] or guess.get("title", "") or path.stem
+        artist = cleanup(tags["artist"] or guess.get("artist", "")) or UNKNOWN_ARTIST
+        title = cleanup(tags["title"] or guess.get("title", "")) or cleanup(path.stem)
         tracks.append(Track(
             src=path,
             artist=artist,
@@ -215,9 +262,15 @@ def assign_buckets(tracks: list[Track], mode: str) -> None:
         if mode == "artist":
             t.bucket = (clean(t.artist, ascii_only=ASCII, limit=60),)
         elif mode == "genre":
-            t.bucket = (clean(bucket_genre(vars(t)), ascii_only=ASCII, limit=60),)
+            genre = bucket_genre(vars(t))
+            # без тегов жанр не угадать — такие треки идут по алфавиту, а не в общую свалку
+            t.bucket = ((clean(bucket_letter(t.artist), ascii_only=ASCII, limit=60),)
+                        if genre == OTHER else
+                        (clean(genre, ascii_only=ASCII, limit=60),))
         elif mode == "era":
             t.bucket = (clean(f"{language_bucket(vars(t))} {decade(t.year)}", ascii_only=ASCII, limit=60),)
+        elif mode == "letter":
+            t.bucket = (clean(bucket_letter(t.artist), ascii_only=ASCII, limit=60),)
         else:  # mixed
             genre = bucket_genre(vars(t))
             if genre == OTHER or genre == "Поп":
@@ -229,7 +282,7 @@ def assign_buckets(tracks: list[Track], mode: str) -> None:
 def find_dupes(tracks: list[Track]) -> None:
     seen: dict[str, Track] = {}
     for t in tracks:
-        key = (re.sub(r"[^0-9a-zа-яё]+", "", (t.artist + t.title).lower()))
+        key = re.sub(r"[^0-9a-zа-яё]+", "", (t.artist + t.title).lower())
         if key and key in seen:
             t.dupe_of = seen[key].src
         elif key:
@@ -361,7 +414,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Раскладка музыки по папкам для флешки/магнитофона")
     ap.add_argument("src")
     ap.add_argument("out")
-    ap.add_argument("--mode", choices=("artist", "genre", "era", "mixed"), default="mixed")
+    ap.add_argument("--mode", choices=("letter", "artist", "genre", "era", "mixed"), default="letter")
     ap.add_argument("--max-per-folder", type=int, default=99, help="0 — без лимита")
     ap.add_argument("--ascii", action="store_true", help="имена папок и файлов латиницей")
     ap.add_argument("--fix-tags", action="store_true", help="переписать ID3 по разобранным данным")
