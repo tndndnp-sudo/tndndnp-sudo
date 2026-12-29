@@ -109,11 +109,26 @@ jobs:
         run: |
           if [ -f /tmp/out/report.md ]; then cat /tmp/out/report.md >> "$GITHUB_STEP_SUMMARY"; fi
 
+      - name: Закоммитить отчёт в ветку
+        if: always()
+        run: |
+          if [ -f /tmp/out/report.md ]; then
+            mkdir -p reports
+            cp /tmp/out/report.md "reports/report-${{ inputs.mode || 'genre' }}-$(date -u +%Y%m%d-%H%M).md"
+            cp /tmp/out/report.csv "reports/report-${{ inputs.mode || 'genre' }}-$(date -u +%Y%m%d-%H%M).csv" 2>/dev/null || true
+            git config user.name "sort-music-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add reports
+            git commit -m "Отчёт раскладки музыки" || true
+            git pull --rebase --autostash -q || true
+            git push || true
+          fi
+
       - name: Выложить артефакт
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sorted-music
+          name: sorted-music-${{ inputs.mode || 'genre' }}
           path: |
             /tmp/sorted.zip
             /tmp/sorted-part-*
