@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import sys
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -118,12 +119,21 @@ def to_ascii(text: str) -> str:
     return "".join(out)
 
 
+ALLOWED_PUNCT = " -_.()[]&,!'#+№"
+
+
 def clean(text: str, ascii_only: bool = False, limit: int = 90) -> str:
     text = BAD_CHARS.sub(" ", text or "")
     text = re.sub(r"\s+", " ", text).strip().strip(".")
     if ascii_only:
         text = to_ascii(text)
-    text = re.sub(r"[^0-9A-Za-zА-Яа-яЁё \-\_\.\(\)\[\]&,!'#+№]", " ", text)
+        text = unicodedata.normalize("NFKD", text)
+        text = "".join(ch for ch in text if not unicodedata.combining(ch))
+        text = "".join(ch if (ch.isascii() and (ch.isalnum() or ch in ALLOWED_PUNCT)) else " "
+                       for ch in text)
+    else:
+        # сохраняем любые буквы (Kürşad, 蔡徐坤), выкидываем только мусорные символы
+        text = "".join(ch if (ch.isalnum() or ch in ALLOWED_PUNCT) else " " for ch in text)
     text = re.sub(r"\s+", " ", text).strip(" .")
     if len(text) > limit:
         text = text[:limit].rstrip(" .")
@@ -291,7 +301,7 @@ def find_dupes(tracks: list[Track]) -> None:
 
 def target_name(track: Track) -> str:
     base = f"{track.artist} - {track.title}"
-    return clean(base, ascii_only=ASCII)
+    return clean(base, ascii_only=ASCII, limit=76)
 
 
 def plan(tracks: list[Track], max_per_folder: int) -> list[tuple[Track, Path]]:
