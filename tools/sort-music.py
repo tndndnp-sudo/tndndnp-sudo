@@ -154,9 +154,66 @@ JUNK = [
 ]
 
 
+NAME_ENCODINGS = ("utf-8", "cp1251", "cp866", "cp437", "utf-16-be", "utf-16-le", "latin-1")
+
+
+def name_score(text: str) -> int:
+    """Насколько строка похожа на нормальное имя, а не на кракозябры."""
+    good = sum(1 for ch in text if ch.isalnum() or ch in " .-_()[]&,'")
+    cyr = sum(1 for ch in text if "А" <= ch <= "я" or ch in "Ёё")
+    bad = sum(1 for ch in text
+              if ord(ch) > 0x250 and not ("А" <= ch <= "я" or ch in "Ёё"))
+    # латиница и кириллица внутри одного слова — почти всегда признак битой кодировки
+    mixed = 0
+    for token in text.split():
+        has_lat = any("a" <= ch.lower() <= "z" for ch in token)
+        has_cyr = any("а" <= ch.lower() <= "я" or ch.lower() == "ё" for ch in token)
+        if has_lat and has_cyr:
+            mixed += 1
+    return good + cyr * 2 - bad * 3 - mixed * 5
+
+
+def decode_name(raw: bytes) -> str:
+    """Угадывает кодировку имени файла из zip (cp866/cp1251/utf-8/перепутанный utf-16)."""
+    best, best_score = None, None
+    for enc in NAME_ENCODINGS:
+        try:
+            cand = raw.decode(enc)
+        except Exception:
+            continue
+        score = name_score(cand)
+        if best is None or score > best_score:
+            best, best_score = cand, score
+    return best if best is not None else raw.decode("utf-8", "replace")
+
+
+def repair_name(text: str) -> str:
+    """Чинит уже испорченное имя, если получается строка получше."""
+    best, best_score = text, name_score(text)
+    for src in ("latin-1", "cp437"):
+        try:
+            raw = text.encode(src)
+        except Exception:
+            continue
+        cand = decode_name(raw)
+        score = name_score(cand)
+        if score > best_score:
+            best, best_score = cand, score
+    # байты UTF-16 прочитаны с другим порядком
+    for enc, other in (("utf-16-le", "utf-16-be"), ("utf-16-be", "utf-16-le")):
+        try:
+            cand = text.encode(enc).decode(other)
+        except Exception:
+            continue
+        score = name_score(cand)
+        if score > best_score:
+            best, best_score = cand, score
+    return best
+
+
 def cleanup(text: str) -> str:
     """Убирает следы качалок: «(hitmo.net)», «(1)», «___» и лишние пробелы."""
-    out = text or ""
+    out = repair_name(text or "")
     for pat in JUNK:
         out = pat.sub(" ", out)
     return re.sub(r"\s+", " ", out).strip(" -–—._")

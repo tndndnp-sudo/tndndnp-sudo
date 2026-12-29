@@ -63,19 +63,9 @@ jobs:
           gh release download music-inbox -R "$GITHUB_REPOSITORY" -p "$ASSET" -D /tmp/dl --clobber
           ls -lh /tmp/dl
 
-      - name: Распаковать
+      - name: Распаковать (с починкой русских имён)
         run: |
-          mkdir -p /tmp/in
-          set +e
-          for z in $(find /tmp/dl -name '*.zip'); do
-            unzip -q -o "$z" -d /tmp/in
-          done
-          # вложенные архивы, если есть
-          for z in $(find /tmp/in -name '*.zip' | head -50); do
-            d="${z%.zip}_extracted"
-            mkdir -p "$d" && unzip -q -o "$z" -d "$d"
-          done
-          set -e
+          python3 tools/unzip-songs.py /tmp/dl /tmp/in
           echo "аудиофайлов: $(find /tmp/in -type f \( -iname '*.mp3' -o -iname '*.flac' -o -iname '*.m4a' -o -iname '*.ogg' -o -iname '*.wma' -o -iname '*.wav' \) | wc -l)"
           du -sh /tmp/in
 
