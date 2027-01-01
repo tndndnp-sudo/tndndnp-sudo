@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+    <meta name="theme-color" content="#07070f" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Редактор карт, роботов и текстур для игры «Грязь: Арена»" />
+    <title>Грязь: Редактор</title>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">ГРЯЗЬ<span>РЕДАКТОР</span></div>
+        <div class="topbar-actions">
+          <button id="btn-save" class="btn ghost" type="button">Сохранить</button>
+          <button id="btn-download" class="btn primary" type="button">Скачать .txt</button>
+        </div>
+      </header>
+
+      <nav class="tabs" id="tabs">
+        <button class="tab active" type="button" data-tab="map">Карта</button>
+        <button class="tab" type="button" data-tab="robot">Роботы</button>
+        <button class="tab" type="button" data-tab="texture">Текстура</button>
+        <button class="tab" type="button" data-tab="export">Экспорт</button>
+      </nav>
+
+      <div class="stage" id="stage">
+        <canvas id="canvas"></canvas>
+        <div class="stage-info" id="stage-info"></div>
+      </div>
+
+      <main class="panel">
+        <section class="view active" data-view="map">
+          <div class="card" id="card-arena"></div>
+          <div class="card" id="card-palette"></div>
+          <div class="card" id="card-spawn"></div>
+          <div class="card" id="card-objects"></div>
+          <div class="card" id="card-object-edit" hidden></div>
+        </section>
+
+        <section class="view" data-view="robot">
+          <div class="card" id="card-robots"></div>
+          <div class="card" id="card-robot-stats"></div>
+          <div class="card" id="card-parts"></div>
+          <div class="card" id="card-part-edit" hidden></div>
+        </section>
+
+        <section class="view" data-view="texture">
+          <div class="card" id="card-tex-preview"></div>
+          <div class="card" id="card-tex"></div>
+        </section>
+
+        <section class="view" data-view="export">
+          <div class="card" id="card-export"></div>
+          <div class="card" id="card-text"></div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

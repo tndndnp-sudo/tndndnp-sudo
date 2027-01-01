@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { resolveCircle, clampToBounds, pointInCollider, circleBlocked } from './physics.js';
+import { CONTENT } from './content/index.js';
 
 const ENEMY_TYPES = {
   drone: {
@@ -62,6 +63,61 @@ const ENEMY_TYPES = {
 // дальше этого расстояния анимация врага считается через кадр (экономия CPU без видимой разницы)
 const LOD_DISTANCE = 24;
 
+const hexToInt = (value, fallback) =>
+  /^#[0-9a-f]{6}$/i.test(String(value || '')) ? parseInt(String(value).slice(1), 16) : fallback;
+
+/** Базовые характеристики врага + переопределения из пакета контента (редактор). */
+function makeDef(typeKey) {
+  const base = ENEMY_TYPES[typeKey];
+  const custom = CONTENT && CONTENT.characters ? CONTENT.characters[typeKey] : null;
+  if (!custom) return base;
+  return {
+    ...base,
+    hp: custom.hp || base.hp,
+    speed: custom.speed || base.speed,
+    damage: custom.damage || base.damage,
+    hitRadius: custom.hitRadius || base.hitRadius,
+    centerY: custom.centerY || base.centerY,
+    headY: custom.headY || base.headY,
+    headRadius: custom.headRadius || base.headRadius,
+    scale: custom.scale || 1,
+    label: custom.name || base.label,
+    bodyColor: hexToInt(custom.bodyColor, base.bodyColor),
+    accent: hexToInt(custom.accent, base.accent),
+    parts: Array.isArray(custom.parts) && custom.parts.length ? custom.parts : base.parts,
+  };
+}
+
+const DEFS = {
+  drone: makeDef('drone'),
+  shooter: makeDef('shooter'),
+  brute: makeDef('brute'),
+};
+
+/** Геометрия детали робота (кэшируется по форме и размерам). */
+function partGeometry(part) {
+  const a = part.size[0];
+  const b = part.size[1];
+  const c = part.size[2];
+  const key = `part:${part.shape}:${a}:${b}:${c}`;
+  return geo(key, () => {
+    switch (part.shape) {
+      case 'sphere':
+        return new THREE.SphereGeometry(a / 2, 12, 8);
+      case 'icosa':
+        return new THREE.IcosahedronGeometry(a / 2, 0);
+      case 'cylinder':
+        return new THREE.CylinderGeometry(a / 2, a / 2, b, 10);
+      case 'cone':
+        return new THREE.ConeGeometry(a / 2, b, 10);
+      case 'torus':
+        return new THREE.TorusGeometry(a, Math.max(0.008, b), 6, 16);
+      default:
+        return new THREE.BoxGeometry(a, b, c);
+    }
+  });
+}
+
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 
@@ -79,7 +135,7 @@ function geo(key, factory) {
 
 class Enemy {
   constructor(scene, typeKey, position, waveNumber) {
-    const def = ENEMY_TYPES[typeKey];
+    const def = DEFS[typeKey] || ENEMY_TYPES[typeKey];
     this.scene = scene;
     this.def = def;
     this.type = typeKey;
@@ -108,9 +164,10 @@ class Enemy {
     this.stuckTimer = 0;
     this.lastPos = new THREE.Vector3(position.x, 0, position.z);
 
+    this.modelScale = def.scale || 1;
     this.buildModel();
     this.group.position.set(this.pos.x, 0, this.pos.z);
-    this.group.scale.setScalar(0.15);
+    this.group.scale.setScalar(0.15 * this.modelScale);
     scene.add(this.group);
   }
 
@@ -138,63 +195,61 @@ class Enemy {
     this.accentMat = new THREE.MeshBasicMaterial({ color: def.accent });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-    const part = (key, factory, mat, x, y, z, parent = group, rx = 0, ry = 0, rz = 0, shadow = false) => {
-      const mesh = new THREE.Mesh(geo(key, factory), mat);
-      mesh.position.set(x, y, z);
-      mesh.rotation.set(rx, ry, rz);
-      mesh.castShadow = shadow;
-      parent.add(mesh);
-      return mesh;
+    // один материал на цвет — вместо материала на каждую деталь
+    const matCache = new Map();
+    const materialFor = (colorHex, glow) => {
+      const key = `${glow ? 'g' : 's'}:${colorHex}`;
+      let mat = matCache.get(key);
+      if (!mat) {
+        if (glow) {
+          mat = colorHex === def.accent ? this.accentMat : new THREE.MeshBasicMaterial({ color: colorHex });
+        } else if (colorHex === def.bodyColor) {
+          mat = this.bodyMat;
+        } else {
+          mat = new THREE.MeshStandardMaterial({
+            color: colorHex,
+            emissive: def.accent,
+            emissiveIntensity: 0.14,
+            roughness: 0.55,
+            metalness: 0.3,
+            flatShading: true,
+          });
+        }
+        matCache.set(key, mat);
+      }
+      return mat;
     };
 
-    if (this.type === 'drone') {
-      part('drone-body', () => new THREE.IcosahedronGeometry(0.42, 0), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
-      part('drone-eye', () => new THREE.SphereGeometry(0.12, 10, 8), this.eyeMat, 0, def.centerY, 0.34);
-      part('drone-halo', () => new THREE.TorusGeometry(0.52, 0.026, 6, 18), this.accentMat, 0, def.centerY, 0, group, Math.PI / 2);
+    // Модель собирается из деталей пакета контента (редактор «Грязь: Редактор»).
+    // slot: body/head — статичные, legL/legR/armL/armR — на пивотах (шаг, взмах),
+    //       spin — вращается.
+    const parts = Array.isArray(def.parts) ? def.parts : [];
+    let topY = def.centerY || 1;
 
-      for (const side of [-1, 1]) {
-        part('drone-arm', () => new THREE.BoxGeometry(0.3, 0.05, 0.06), this.bodyMat, side * 0.44, def.centerY + 0.1, 0);
-        this.spinners.push(
-          part('drone-rotor', () => new THREE.TorusGeometry(0.16, 0.022, 5, 12), this.accentMat, side * 0.6, def.centerY + 0.16, 0, group, Math.PI / 2),
-        );
+    for (const part of parts) {
+      const size = part.size || [0.4, 0.4, 0.4];
+      const pos = part.pos || [0, def.centerY || 1, 0];
+      const rot = part.rot || [0, 0, 0];
+      const mesh = new THREE.Mesh(partGeometry({ shape: part.shape, size }), materialFor(hexToInt(part.color, def.bodyColor), !!part.glow));
+      mesh.rotation.set((rot[0] * Math.PI) / 180, (rot[1] * Math.PI) / 180, (rot[2] * Math.PI) / 180);
+      mesh.castShadow = !part.glow;
+
+      if (part.slot === 'legL' || part.slot === 'legR' || part.slot === 'armL' || part.slot === 'armR') {
+        const pivot = new THREE.Group();
+        pivot.position.set(pos[0], pos[1], pos[2]);
+        group.add(pivot);
+        // конечность рисуется вниз от сустава
+        mesh.position.set(0, -size[1] / 2, 0);
+        pivot.add(mesh);
+        if (part.slot === 'legL' || part.slot === 'legR') this.legs.push(pivot);
+        else this.arms.push(pivot);
+      } else {
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        group.add(mesh);
+        if (part.slot === 'spin') this.spinners.push(mesh);
       }
-    } else if (this.type === 'shooter') {
-      part('shooter-body', () => new THREE.IcosahedronGeometry(0.46, 0), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
-      part('shooter-visor', () => new THREE.BoxGeometry(0.34, 0.09, 0.07), this.eyeMat, 0, def.centerY + 0.06, 0.4);
-      part('shooter-crown', () => new THREE.TorusGeometry(0.44, 0.03, 6, 20), this.accentMat, 0, def.centerY + 0.24, 0, group, Math.PI / 2.3);
 
-      for (const side of [-1, 1]) {
-        part('shooter-pod', () => new THREE.CylinderGeometry(0.1, 0.12, 0.34, 8), this.bodyMat, side * 0.46, def.centerY - 0.12, 0.16, group, Math.PI / 2);
-        part('shooter-tip', () => new THREE.SphereGeometry(0.07, 8, 6), this.accentMat, side * 0.46, def.centerY - 0.12, 0.34);
-        // «плавники», которыми стрелок машет при полёте
-        const fin = new THREE.Group();
-        fin.position.set(side * 0.5, def.centerY + 0.05, -0.1);
-        group.add(fin);
-        part('shooter-fin', () => new THREE.BoxGeometry(0.2, 0.05, 0.5), this.bodyMat, side * 0.1, 0, -0.1, fin);
-        this.arms.push(fin);
-      }
-    } else {
-      // Тяжёлый: руки и ноги на пивотах, чтобы шагать
-      part('brute-torso', () => new THREE.BoxGeometry(1.0, 1.0, 0.72), this.bodyMat, 0, 1.15, 0, group, 0, 0, 0, true);
-      part('brute-chest', () => new THREE.BoxGeometry(0.42, 0.42, 0.06), this.accentMat, 0, 1.24, 0.37);
-      part('brute-head', () => new THREE.BoxGeometry(0.46, 0.4, 0.44), this.bodyMat, 0, 1.86, 0, group, 0, 0, 0, true);
-      part('brute-visor', () => new THREE.BoxGeometry(0.34, 0.08, 0.06), this.eyeMat, 0, 1.9, 0.23);
-
-      for (const side of [-1, 1]) {
-        part('brute-shoulder', () => new THREE.BoxGeometry(0.34, 0.34, 0.42), this.bodyMat, side * 0.66, 1.5, 0);
-
-        const armPivot = new THREE.Group();
-        armPivot.position.set(side * 0.7, 1.5, 0.02);
-        group.add(armPivot);
-        part('brute-arm', () => new THREE.BoxGeometry(0.26, 0.78, 0.28), this.bodyMat, 0, -0.36, 0, armPivot, 0, 0, 0, true);
-        this.arms.push(armPivot);
-
-        const legPivot = new THREE.Group();
-        legPivot.position.set(side * 0.26, 0.68, 0);
-        group.add(legPivot);
-        part('brute-leg', () => new THREE.BoxGeometry(0.28, 0.66, 0.3), this.bodyMat, 0, -0.33, 0, legPivot, 0, 0, 0, true);
-        this.legs.push(legPivot);
-      }
+      topY = Math.max(topY, pos[1] + Math.max(size[1], size[0]) / 2);
     }
 
     // полоска здоровья
@@ -214,7 +269,7 @@ class Enemy {
     bar.add(barFill);
     this.barFill = barFill;
 
-    bar.position.y = this.type === 'brute' ? 2.45 : def.centerY + 0.95;
+    bar.position.y = Math.max(topY + 0.42, def.centerY + 0.6);
     bar.visible = false;
     bar.renderOrder = 3;
     group.add(bar);
@@ -235,10 +290,10 @@ class Enemy {
     if (this.spawnTimer > 0) {
       this.spawnTimer = Math.max(0, this.spawnTimer - dt);
       const t = 1 - this.spawnTimer / 0.4;
-      const s = 0.15 + 0.85 * (1 - Math.pow(1 - t, 3));
+      const s = (0.15 + 0.85 * (1 - Math.pow(1 - t, 3))) * (this.modelScale || 1);
       this.group.scale.setScalar(s);
-    } else if (this.group.scale.x !== 1) {
-      this.group.scale.setScalar(1);
+    } else if (this.group.scale.x !== (this.modelScale || 1)) {
+      this.group.scale.setScalar(this.modelScale || 1);
     }
 
     if (this.attackCooldown > -0.5) this.attackCooldown -= dt;

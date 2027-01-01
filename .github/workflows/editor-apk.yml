@@ -1,0 +1,132 @@
+name: Editor APK
+
+# Собирает APK редактора «Грязь: Редактор» (папка editor/).
+# Артефакт gryaz-editor-apk можно скачать со страницы запуска,
+# а на теге вида editor-v1.0.0 он прикрепляется к релизу.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'editor/**'
+      - 'game/src/content/**'
+      - '.github/workflows/editor-apk.yml'
+    tags:
+      - 'editor-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: editor-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build editor APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editor/package-lock.json
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK packages
+        run: |
+          set +e
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tail -5
+          "$SDKMANAGER" --list_installed 2>/dev/null | head -20
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Install dependencies
+        working-directory: editor
+        run: npm ci
+
+      - name: Run tests (logic + build + jsdom UI)
+        working-directory: editor
+        run: npm test
+
+      - name: Build web bundle
+        working-directory: editor
+        run: npm run build
+
+      - name: Add Android platform
+        working-directory: editor
+        run: npx cap add android
+
+      - name: Patch Android project (orientation, icons, signing, version)
+        working-directory: editor
+        run: node scripts/patch-android.mjs
+
+      - name: Sync web assets and plugins
+        working-directory: editor
+        run: npx cap sync android
+
+      - name: Gradle build
+        working-directory: editor/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          SRC=editor/android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$SRC" || { echo "APK не найден"; find editor/android/app/build/outputs -type f | head -20; exit 1; }
+          cp "$SRC" "out/gryaz-editor-${GITHUB_SHA::7}.apk"
+          ls -lh out
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner не найден — пропускаю проверку"
+            exit 0
+          fi
+          "$APKSIGNER" verify --print-certs out/*.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gryaz-editor-apk
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/editor-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          name: "Грязь Редактор ${{ github.ref_name }}"
+          body: |
+            Android APK редактора карт, роботов и текстур для игры «Грязь Арена».
+
+            Как пользоваться:
+            1. Соберите арену, роботов и текстуру на вкладках «Карта», «Роботы», «Текстура».
+            2. На вкладке «Экспорт» нажмите «Скачать .txt» и сохраните файл (или отправьте его в чат).
+            3. Пришлите этот .txt — контент появится в игре.
+
+            Редактор ставится рядом с игрой: у него свой значок и своё имя.
+          fail_on_unmatched_files: true
