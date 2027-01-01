@@ -71,8 +71,11 @@ export const BEST_KEY = 'gryaz-arena-best-v1';
 /** Значения по умолчанию: от них считается и «Сброс». */
 export const DEFAULT_SETTINGS = {
   sensitivity: 1,
-  quality: 'high',
-  gyro: { enabled: false, strength: 1, invert: false },
+  // auto | low | medium | high — «auto» сам подбирает уровень по FPS
+  quality: 'auto',
+  // чувствительность тач-управления: свайп по экрану и свайп по кнопке огня
+  look: { touch: 2.4, fireDrag: 1.15 },
+  gyro: { enabled: false, strength: 1, invert: false, smoothing: 0 },
   crosshair: { style: 'crossdot', color: '#9ffcff', size: 1 },
   showFps: false,
   layout: {
@@ -104,7 +107,11 @@ function assignKnown(target, source) {
 
 function clampAll() {
   settings.sensitivity = clamp(settings.sensitivity, 0.2, 2.4);
+  settings.look.touch = clamp(Number(settings.look.touch) || DEFAULT_SETTINGS.look.touch, 0.6, 5);
+  settings.look.fireDrag = clamp(Number(settings.look.fireDrag) || DEFAULT_SETTINGS.look.fireDrag, 0.2, 2.5);
   settings.gyro.strength = clamp(settings.gyro.strength, 0.3, 2);
+  settings.gyro.smoothing = clamp(Number(settings.gyro.smoothing) || 0, 0, 0.85);
+  settings.gyro.invert = !!settings.gyro.invert;
   settings.crosshair.size = clamp(settings.crosshair.size, 0.6, 1.7);
   if (!['cross', 'crossdot', 'dot', 'ring'].includes(settings.crosshair.style)) {
     settings.crosshair.style = DEFAULT_SETTINGS.crosshair.style;
@@ -118,7 +125,7 @@ function clampAll() {
     pos.x = clamp(Number(pos.x) || DEFAULT_SETTINGS.layout[key].x, 4, 96);
     pos.y = clamp(Number(pos.y) || DEFAULT_SETTINGS.layout[key].y, 4, 96);
   }
-  if (settings.quality !== 'low' && settings.quality !== 'high') settings.quality = 'high';
+  if (!['auto', 'low', 'medium', 'high'].includes(settings.quality)) settings.quality = 'auto';
 }
 
 export function loadSettings() {

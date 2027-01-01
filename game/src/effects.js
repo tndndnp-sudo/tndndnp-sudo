@@ -30,6 +30,9 @@ export class Particles {
     geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alphas, 1));
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 200);
 
+    // 1 = полная плотность, 0.5 = половина частиц (быстрый пресет)
+    this.density = 1;
+
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -96,7 +99,9 @@ export class Particles {
   }
 
   burst(position, { count = 12, color = 0xffffff, speed = 4, size = 0.5, life = 0.5, gravity = 6, drag = 2.4, spread = 1 } = {}) {
-    for (let i = 0; i < count; i++) {
+    // плотность частиц задаётся пресетом графики: на слабом телефоне их меньше
+    const total = this.density >= 1 ? count : Math.max(1, Math.round(count * this.density));
+    for (let i = 0; i < total; i++) {
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(1 - 2 * Math.random());
       const s = speed * (0.35 + Math.random() * 0.9);
@@ -372,11 +377,16 @@ export class BeamPool {
 
 /** Фасад над пулами эффектов — игра общается только с ним. */
 export class Effects {
-  constructor(scene) {
-    this.particles = new Particles(scene, 1500);
+  constructor(scene, { density = 1, max = 1500 } = {}) {
+    this.particles = new Particles(scene, max);
+    this.particles.density = density;
     this.tracers = new Tracers(scene, 28);
     this.flashes = new FlashPool(scene, 10);
     this.beams = new BeamPool(scene, 10);
+  }
+
+  setDensity(density) {
+    this.particles.density = Math.max(0.15, Math.min(1, density));
   }
 
   burst(position, options) {

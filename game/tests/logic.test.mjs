@@ -353,6 +353,111 @@ const brokenUpdater = new Updater({ currentVersion: '0.3.0', fetchImpl: brokenFe
 await brokenUpdater.check();
 check('ошибка сети показывается', brokenUpdater.status === 'error' && !!brokenUpdater.message, brokenUpdater.message);
 
+// ================= гироскоп: экономия и настройки =================
+const { Gyro } = await import('../src/gyro.js');
+
+const makeGyro = () => {
+  const g = new Gyro();
+  g.enabled = true;
+  g.hasData = true;
+  return g;
+};
+const sample = (g, alpha, beta, gamma = 0) => {
+  g._alpha = alpha;
+  g._beta = beta;
+  g._gamma = gamma;
+  g._fresh = true;
+};
+
+const g1 = makeGyro();
+const p1 = { yaw: 0, pitch: 0 };
+sample(g1, 10, 80);
+g1.consume(p1, 1 / 60);
+check('первый сэмпл только запоминается', p1.yaw === 0 && p1.pitch === 0);
+
+sample(g1, 20, 80);
+g1.consume(p1, 1 / 60);
+check('гироскоп поворачивает прицел по yaw', Math.abs(p1.yaw) > 0.001, `yaw=${p1.yaw.toFixed(4)}`);
+
+const pitchRun = (invert) => {
+  const g = makeGyro();
+  g.setInvert(invert);
+  const player = { yaw: 0, pitch: 0 };
+  sample(g, 10, 80);
+  g.consume(player, 1 / 60);
+  sample(g, 10, 95);
+  g.consume(player, 1 / 60);
+  return player.pitch;
+};
+const pitchNormal = pitchRun(false);
+const pitchInverted = pitchRun(true);
+check('инверсия гироскопа переворачивает наклон', pitchNormal !== 0 && Math.sign(pitchNormal) === -Math.sign(pitchInverted), `${pitchNormal.toFixed(4)} / ${pitchInverted.toFixed(4)}`);
+
+// все события за кадр схлопываются в один расчёт: 100 Гц датчик не нагружает кадр
+const coalesceRun = (alphas) => {
+  const g = makeGyro();
+  const player = { yaw: 0, pitch: 0 };
+  sample(g, 10, 80);
+  g.consume(player, 1 / 60);
+  for (const a of alphas) sample(g, a, 80);
+  g.consume(player, 1 / 60);
+  return player.yaw;
+};
+check(
+  'сэмплы за кадр схлопываются в один',
+  Math.abs(coalesceRun([15, 20, 24]) - coalesceRun([24])) < 1e-9,
+  `${coalesceRun([15, 20, 24]).toFixed(5)} / ${coalesceRun([24]).toFixed(5)}`,
+);
+
+// сглаживание не теряет поворот — недокрученное копится
+const smoothGyro = makeGyro();
+smoothGyro.setSmoothing(0.6);
+const smoothPlayer = { yaw: 0, pitch: 0 };
+sample(smoothGyro, 10, 80);
+smoothGyro.consume(smoothPlayer, 1 / 60);
+sample(smoothGyro, 30, 80);
+smoothGyro.consume(smoothPlayer, 1 / 60);
+const afterFirstFrame = smoothPlayer.yaw;
+for (let i = 0; i < 30; i++) smoothGyro.consume(smoothPlayer, 1 / 60);
+const rawGyro = makeGyro();
+const rawPlayer = { yaw: 0, pitch: 0 };
+sample(rawGyro, 10, 80);
+rawGyro.consume(rawPlayer, 1 / 60);
+sample(rawGyro, 30, 80);
+rawGyro.consume(rawPlayer, 1 / 60);
+check(
+  'сглаживание добавляет плавность, но доводит поворот',
+  Math.abs(afterFirstFrame) < Math.abs(rawPlayer.yaw) && Math.abs(smoothPlayer.yaw - rawPlayer.yaw) < 0.01,
+  `первый кадр ${afterFirstFrame.toFixed(4)}, итог ${smoothPlayer.yaw.toFixed(4)} vs ${rawPlayer.yaw.toFixed(4)}`,
+);
+
+const clampGyro = makeGyro();
+clampGyro.setStrength(99);
+check('сила гироскопа ограничена', clampGyro.strength <= 3, String(clampGyro.strength));
+
+// ================= плотность частиц по пресету =================
+const lowFx = new Effects(scene, { density: 0.4, max: 400 });
+lowFx.burst(new THREE.Vector3(0, 1, 0), { count: 20, color: 0xffffff, speed: 3 });
+let lowAlive = 0;
+for (let i = 0; i < lowFx.particles.max; i++) if (lowFx.particles.life[i] > 0) lowAlive++;
+const fullFx = new Effects(scene, { density: 1, max: 400 });
+fullFx.burst(new THREE.Vector3(0, 1, 0), { count: 20, color: 0xffffff, speed: 3 });
+let fullAlive = 0;
+for (let i = 0; i < fullFx.particles.max; i++) if (fullFx.particles.life[i] > 0) fullAlive++;
+check('быстрый пресет рисует меньше частиц', lowAlive > 0 && lowAlive < fullAlive, `${lowAlive} / ${fullAlive}`);
+
+// ================= настройки управления =================
+const { DEFAULT_SETTINGS } = await import('../src/config.js');
+check(
+  'настройки чувствительности свайпа есть по умолчанию',
+  typeof DEFAULT_SETTINGS.look.touch === 'number' && typeof DEFAULT_SETTINGS.look.fireDrag === 'number',
+);
+check(
+  'гироскоп по умолчанию без сглаживания и инверсии',
+  DEFAULT_SETTINGS.gyro.invert === false && DEFAULT_SETTINGS.gyro.smoothing === 0,
+  JSON.stringify(DEFAULT_SETTINGS.gyro),
+);
+
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL'));
 console.log(`\nитого: ${results.length - failed.length}/${results.length} проверок пройдено`);

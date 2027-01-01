@@ -59,6 +59,9 @@ const ENEMY_TYPES = {
   },
 };
 
+// дальше этого расстояния анимация врага считается через кадр (экономия CPU без видимой разницы)
+const LOD_DISTANCE = 24;
+
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 
@@ -120,6 +123,7 @@ class Enemy {
     this.arms = [];
     this.spinners = [];
     this.walkPhase = Math.random() * Math.PI * 2;
+    this.frameParity = false;
     this.bank = 0;
     this.prevHeading = null;
 
@@ -360,53 +364,58 @@ class Enemy {
     resolveCircle(this.pos, this.radius, colliders);
     clampToBounds(this.pos, this.radius, half);
 
-    // анимация: походка/парение + наклон в поворотах
-    const speedRatio = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / Math.max(0.2, this.speed));
-    this.walkPhase += dt * (2.5 + 9 * speedRatio);
+    // LOD: далёкие враги анимируются через кадр — на глаз незаметно, а CPU экономит
+    this.frameParity = !this.frameParity;
+    const farAway = (this.pos.x - player.pos.x) ** 2 + (this.pos.z - player.pos.z) ** 2 > LOD_DISTANCE * LOD_DISTANCE;
+    if (!farAway || this.frameParity) {
+      // анимация: походка/парение + наклон в поворотах
+      const speedRatio = Math.min(1, Math.hypot(this.vel.x, this.vel.z) / Math.max(0.2, this.speed));
+      this.walkPhase += dt * (2.5 + 9 * speedRatio);
 
-    let groupY;
-    if (this.def.flying) {
-      groupY = Math.sin(time * 2.4 + this.phase) * 0.09;
-    } else {
-      groupY = Math.abs(Math.sin(this.walkPhase)) * 0.06 * speedRatio;
-    }
-
-    this.group.position.set(this.pos.x, groupY, this.pos.z);
-    this.group.lookAt(player.pos.x, groupY, player.pos.z);
-
-    // наклон корпуса в сторону поворота
-    const heading = Math.atan2(dirX, dirZ);
-    let turn = 0;
-    if (this.prevHeading !== null) {
-      turn = heading - this.prevHeading;
-      while (turn > Math.PI) turn -= Math.PI * 2;
-      while (turn < -Math.PI) turn += Math.PI * 2;
-    }
-    this.prevHeading = heading;
-    const targetBank = Math.max(-0.45, Math.min(0.45, (turn / Math.max(0.001, dt)) * 0.07));
-    this.bank += (targetBank - this.bank) * Math.min(1, dt * 8);
-    if (Math.abs(this.bank) > 0.002) this.group.rotateZ(this.bank);
-
-    // «дыхание» при ходьбе у тяжёлого
-    if (!this.def.flying && this.arms.length) {
-      for (let i = 0; i < this.arms.length; i++) {
-        this.arms[i].rotation.x = -Math.sin(this.walkPhase + i * Math.PI) * 0.5 * speedRatio;
+      let groupY;
+      if (this.def.flying) {
+        groupY = Math.sin(time * 2.4 + this.phase) * 0.09;
+      } else {
+        groupY = Math.abs(Math.sin(this.walkPhase)) * 0.06 * speedRatio;
       }
-    }
-    if (!this.def.flying && this.legs.length) {
-      for (let i = 0; i < this.legs.length; i++) {
-        this.legs[i].rotation.x = Math.sin(this.walkPhase + i * Math.PI) * 0.62 * speedRatio;
-      }
-    }
-    if (this.def.flying && this.arms.length) {
-      for (let i = 0; i < this.arms.length; i++) {
-        this.arms[i].rotation.x = Math.sin(this.walkPhase * 1.4 + i * Math.PI) * 0.12;
-      }
-    }
 
-    if (this.spinners.length) {
-      for (let i = 0; i < this.spinners.length; i++) {
-        this.spinners[i].rotation.z += dt * (6 + i * 3);
+      this.group.position.set(this.pos.x, groupY, this.pos.z);
+      this.group.lookAt(player.pos.x, groupY, player.pos.z);
+
+      // наклон корпуса в сторону поворота
+      const heading = Math.atan2(dirX, dirZ);
+      let turn = 0;
+      if (this.prevHeading !== null) {
+        turn = heading - this.prevHeading;
+        while (turn > Math.PI) turn -= Math.PI * 2;
+        while (turn < -Math.PI) turn += Math.PI * 2;
+      }
+      this.prevHeading = heading;
+      const targetBank = Math.max(-0.45, Math.min(0.45, (turn / Math.max(0.001, dt)) * 0.07));
+      this.bank += (targetBank - this.bank) * Math.min(1, dt * 8);
+      if (Math.abs(this.bank) > 0.002) this.group.rotateZ(this.bank);
+
+      // «дыхание» при ходьбе у тяжёлого
+      if (!this.def.flying && this.arms.length) {
+        for (let i = 0; i < this.arms.length; i++) {
+          this.arms[i].rotation.x = -Math.sin(this.walkPhase + i * Math.PI) * 0.5 * speedRatio;
+        }
+      }
+      if (!this.def.flying && this.legs.length) {
+        for (let i = 0; i < this.legs.length; i++) {
+          this.legs[i].rotation.x = Math.sin(this.walkPhase + i * Math.PI) * 0.62 * speedRatio;
+        }
+      }
+      if (this.def.flying && this.arms.length) {
+        for (let i = 0; i < this.arms.length; i++) {
+          this.arms[i].rotation.x = Math.sin(this.walkPhase * 1.4 + i * Math.PI) * 0.12;
+        }
+      }
+
+      if (this.spinners.length) {
+        for (let i = 0; i < this.spinners.length; i++) {
+          this.spinners[i].rotation.z += dt * (6 + i * 3);
+        }
       }
     }
 

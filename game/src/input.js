@@ -1,5 +1,7 @@
 // Клавиатура + мышь (pointer lock) + тач-управление (стик, свайп, кнопки).
 
+import { settings } from './config.js';
+
 const KEY_ACTIONS = {
   Space: 'jump',
   KeyR: 'reload',
@@ -28,12 +30,11 @@ export class Input {
 
     this.moveX = 0;
     this.moveY = 0;
-    this.touchLookScale = 2.4;
-    // свайп по кнопке «огонь» тоже крутит прицел — можно целиться, не отпуская палец
-    this.fireDragLookScale = 1.15;
     this.fireDrag = { active: false, id: null, lastX: 0, lastY: 0 };
     // колесо мыши = быстрая смена оружия
     this.wheelDelta = 0;
+    // выключается, пока открыта панель быстрых настроек в бою
+    this.lookEnabled = true;
 
     this.stick = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0 };
     this.lookPointer = { active: false, id: null, lastX: 0, lastY: 0 };
@@ -111,7 +112,7 @@ export class Input {
     this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.canvas.addEventListener('mousedown', (e) => {
-      if (!this.enabled || this.isTouch) return;
+      if (!this.enabled || this.isTouch || !this.lookEnabled) return;
       if (e.button === 0) {
         this.firing = true;
         this.actions.add('fireDown');
@@ -134,7 +135,7 @@ export class Input {
     );
 
     window.addEventListener('mousemove', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || !this.lookEnabled) return;
       if (!this.locked && this.lookMode !== 'free') return;
       this.look.x += e.movementX || 0;
       this.look.y += e.movementY || 0;
@@ -251,6 +252,7 @@ export class Input {
       });
 
       lookZone.addEventListener('pointermove', (e) => {
+        if (!this.lookEnabled) return;
         if (!this.lookPointer.active || e.pointerId !== this.lookPointer.id) return;
         e.preventDefault();
         const dx = e.clientX - this.lookPointer.lastX;
@@ -272,7 +274,7 @@ export class Input {
 
     if (fireBtn) {
       fireBtn.addEventListener('pointerdown', (e) => {
-        if (!this.enabled) return;
+        if (!this.enabled || !this.lookEnabled) return;
         e.preventDefault();
         this.firing = true;
         this.actions.add('fireDown');
@@ -285,6 +287,7 @@ export class Input {
 
       // палец на кнопке огня: движение по ней = поворот камеры
       fireBtn.addEventListener('pointermove', (e) => {
+        if (!this.lookEnabled) return;
         if (!this.fireDrag.active || e.pointerId !== this.fireDrag.id) return;
         e.preventDefault();
         const dx = e.clientX - this.fireDrag.lastX;
@@ -337,6 +340,16 @@ export class Input {
     }
   }
 
+  /** Чувствительность свайпа по экрану — читается на лету из настроек. */
+  get touchLookScale() {
+    return settings.look.touch;
+  }
+
+  /** Чувствительность свайпа по кнопке «огонь» (прицеливание не отпуская палец). */
+  get fireDragLookScale() {
+    return settings.look.fireDrag;
+  }
+
   /** Итоговый вектор движения: x — вправо, y — вперёд, длина ≤ 1. */
   getMove() {
     let x = 0;
@@ -363,6 +376,20 @@ export class Input {
   isSprinting() {
     if (this.isTouch) return Math.hypot(this.moveX, this.moveY) > 0.85;
     return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
+
+  /** Пока открыта панель настроек, прицел и огонь не работают. */
+  setLookEnabled(enabled) {
+    this.lookEnabled = !!enabled;
+    if (!this.lookEnabled) {
+      this.firing = false;
+      this.fireDrag.active = false;
+      this.fireDrag.id = null;
+      this.lookPointer.active = false;
+      this.lookPointer.id = null;
+      this.look.x = 0;
+      this.look.y = 0;
+    }
   }
 
   hasAction(name) {

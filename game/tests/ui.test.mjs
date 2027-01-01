@@ -332,6 +332,69 @@ if (meleeVictim) {
   check('удар ножом ранит врага', false, 'нет врагов');
 }
 
+// ---------- настройка управления прямо в бою ----------
+check('панель быстрых настроек скрыта', $('quick').classList.contains('is-hidden'));
+$('hudSettings').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('шестерёнка открывает панель в бою', !$('quick').classList.contains('is-hidden'));
+check('игра при этом не встаёт на паузу', game.state === 'playing', game.state);
+check('пока панель открыта, прицел и огонь не работают', game.input.lookEnabled === false);
+
+const setRange = (id, value) => {
+  const el = $(id);
+  el.value = String(value);
+  el.dispatchEvent(new window.Event('input', { bubbles: true }));
+};
+const setCheck = (id, value) => {
+  const el = $(id);
+  el.checked = !!value;
+  el.dispatchEvent(new window.Event('change', { bubbles: true }));
+};
+
+setRange('qSens', 180);
+check('чувствительность меняется в бою', Math.abs(game.sensitivity - 1.8) < 1e-6, String(game.sensitivity));
+check('ползунок в меню синхронизирован', $('sensInput').value === '180', $('sensInput').value);
+
+setRange('qTouch', 400);
+check('чувствительность свайпа меняется в бою', Math.abs(game.input.touchLookScale - 4) < 1e-6, String(game.input.touchLookScale));
+
+setRange('qFireDrag', 60);
+check('свайп по кнопке огня настраивается', Math.abs(game.input.fireDragLookScale - 0.6) < 1e-6, String(game.input.fireDragLookScale));
+
+setRange('qGyroStrength', 150);
+check('сила гироскопа меняется в бою', Math.abs(game.gyro.strength - 1.5) < 1e-6, String(game.gyro.strength));
+
+setRange('qGyroSmooth', 40);
+check('сглаживание гироскопа настраивается', Math.abs(game.gyro.smoothing - 0.4) < 1e-6, String(game.gyro.smoothing));
+
+setCheck('qGyroInvert', true);
+check('инверсия гироскопа включается', game.gyro.invert === true);
+check('настройки управления сохраняются', JSON.parse(window.localStorage.getItem('gryaz-arena-settings-v3')).gyro.invert === true);
+
+$('quickClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('крестик закрывает панель', $('quick').classList.contains('is-hidden'));
+check('после закрытия прицел снова работает', game.input.lookEnabled === true);
+
+// ---------- пресеты графики ----------
+$('hudPause').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+const qualitySelect = $('qualitySelect');
+qualitySelect.value = 'low';
+qualitySelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+step(2);
+check('быстрый пресет применяется', game.quality.label === 'Быстрое', game.quality.label);
+check('в быстром пресете помечается body', window.document.body.classList.contains('perf-low'));
+check('в быстром пресете без теней', game.renderer.shadowMap.enabled === false);
+check('подсказка о пресете показана', /Быстр|теней|%/.test(text('qualityHint')), text('qualityHint'));
+qualitySelect.value = 'auto';
+qualitySelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+step(2);
+check('авто-пресет возвращается', JSON.parse(window.localStorage.getItem('gryaz-arena-settings-v3')).quality === 'auto');
+check('разрешение рендера разумное', game.perf.lastPixelRatio > 0.5 && game.perf.lastPixelRatio <= 2, String(game.perf.lastPixelRatio));
+$('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+
 // ---------- счётчик FPS и панель обновлений ----------
 $('fpsToggle').checked = true;
 $('fpsToggle').dispatchEvent(new window.Event('change', { bubbles: true }));

@@ -14,9 +14,44 @@ import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
 import { Updater, formatSize } from './updater.js';
 import { APP_VERSION } from './version.js';
 
+// Пресеты графики. pixelBudget — сколько пикселей рендерим всего (а не «во сколько раз»):
+// так картинка одинаково быстрая и на 720p, и на 1440p экране.
 const QUALITY = {
-  high: { pixelRatio: 2, shadows: true },
-  low: { pixelRatio: 1.15, shadows: false },
+  low: {
+    label: 'Быстрое',
+    shadows: false,
+    cheap: true, // Lambert вместо PBR + без точечных источников
+    pointLights: false,
+    pixelBudget: 620000,
+    maxDpr: 1,
+    antialias: false,
+    density: 0.45, // плотность частиц
+    shadowSize: 1024,
+  },
+  medium: {
+    label: 'Среднее',
+    shadows: false,
+    cheap: true,
+    pointLights: true,
+    pixelBudget: 1050000,
+    maxDpr: 1.35,
+    antialias: false,
+    density: 0.75,
+    densityMax: 1100,
+    shadowSize: 1024,
+  },
+  high: {
+    label: 'Высокое',
+    shadows: true,
+    cheap: false,
+    pointLights: true,
+    pixelBudget: 1850000,
+    maxDpr: 1.7,
+    antialias: true,
+    density: 1,
+    densityMax: 1500,
+    shadowSize: 1024,
+  },
 };
 
 class Game {
@@ -27,6 +62,8 @@ class Game {
     this.audio = new Sfx();
     this.gyro = new Gyro();
     this.gyro.setStrength(settings.gyro.strength);
+    this.gyro.setInvert(settings.gyro.invert);
+    this.gyro.setSmoothing(settings.gyro.smoothing);
     this.gyroCheckTimer = 0;
     this.editorBackState = 'menu';
     this.editorHudWasVisible = false;
@@ -42,9 +79,10 @@ class Game {
     this.breakTimer = 0;
     this.best = loadBest();
     this.sensitivity = settings.sensitivity;
-    this.quality = QUALITY[settings.quality] || QUALITY.high;
-    this.lowEnd = this.detectLowEnd();
-    this.perf = { frames: 0, acc: 0, scale: 1, fps: 60, lastFps: 60 };
+    this.tierName = this.pickTier();
+    this.quality = QUALITY[this.tierName];
+    this.lowEnd = this.quality.cheap;
+    this.perf = { frames: 0, acc: 0, scale: 1, fps: 60, lastFps: 60, slow: 0, fast: 0, renderAcc: 0 };
     this.weaponShown = 'rifle';
     this.crosshairTick = 0;
 
@@ -62,6 +100,10 @@ class Game {
     this.initInput();
     this.bindUI();
     this.onResize();
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('perf-low', this.quality.cheap);
+    }
+    this.updateQualityHint();
 
     window.addEventListener('resize', () => this.onResize());
     window.addEventListener('orientationchange', () => setTimeout(() => this.onResize(), 220));
@@ -92,23 +134,39 @@ class Game {
     }
   }
 
-  /** Слабый телефон: меньше тени, меньше пикселей, проще геометрия. */
-  detectLowEnd() {
+  isTouchDevice() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    } catch (err) {
+      return true;
+    }
+  }
+
+  /** Какой пресет включать на старте. 'auto' — по железу, дальше подстраивает губернатор FPS. */
+  pickTier() {
+    const preset = settings.quality;
+    if (preset !== 'auto' && QUALITY[preset]) return preset;
     const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
     const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
-    return settings.quality === 'low' || cores <= 4 || mem <= 2;
+    if (cores <= 4 || mem <= 2) return 'low';
+    return this.isTouchDevice() ? 'medium' : 'high';
   }
 
   initRenderer() {
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
-      antialias: true,
+      // MSAA на высокой плотности пикселей стоит очень дорого мобильному GPU
+      antialias: this.quality.antialias && !this.isTouchDevice(),
       powerPreference: 'high-performance',
       stencil: false,
+      alpha: false,
+      depth: true,
     });
     this.renderer.shadowMap.enabled = this.quality.shadows;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.renderer.toneMapping = this.quality.cheap ? THREE.LinearToneMapping : THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
   }
 
@@ -121,12 +179,21 @@ class Game {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    this.world = buildWorld(this.scene, { shadows: this.quality.shadows, lowEnd: this.lowEnd });
+    this.world = buildWorld(this.scene, {
+      shadows: this.quality.shadows,
+      cheap: this.quality.cheap,
+      pointLights: this.quality.pointLights,
+      lowEnd: this.quality.cheap,
+    });
 
-    this.effects = new Effects(this.scene);
+    this.effects = new Effects(this.scene, {
+      density: this.quality.density,
+      max: this.quality.densityMax || 900,
+    });
     this.player = new Player(this.camera);
     this.weapon = new WeaponSystem(this.camera, this.audio);
     this.weaponShown = this.weapon.current;
+    this.builtCheapMaterials = this.quality.cheap;
 
     this.enemies = new EnemyManager(this.scene, this.effects, this.audio, this.world);
     this.enemies.onKill = (enemy, headshot) => this.onKill(enemy, headshot);
@@ -215,6 +282,26 @@ class Game {
     };
     this.ui.onLayoutOpen = () => this.openLayoutEditor();
 
+    this.ui.onLookChange = (patch) => {
+      Object.assign(settings.look, patch);
+      saveSettings();
+      this.ui.syncSettingsUI();
+    };
+    this.ui.onGyroSmoothing = (value) => {
+      settings.gyro.smoothing = Math.max(0, Math.min(0.85, Number(value) || 0));
+      this.gyro.setSmoothing(settings.gyro.smoothing);
+      saveSettings();
+    };
+    this.ui.onGyroInvert = (value) => {
+      settings.gyro.invert = !!value;
+      this.gyro.setInvert(settings.gyro.invert);
+      saveSettings();
+    };
+    this.ui.onQuickToggle = (open) => {
+      // панель открыта — не даём пальцу стрелять и крутить камеру под ней
+      if (this.state === 'playing') this.input.setLookEnabled(!open);
+    };
+
     this.ui.onWeaponSwap = () => this.weapon.toggle();
     this.ui.onFpsToggle = (enabled) => {
       settings.showFps = !!enabled;
@@ -226,22 +313,50 @@ class Game {
     this.ui.onDownloadUpdate = () => this.downloadUpdate();
   }
 
-  applyQuality(value) {
-    if (value !== 'high' && value !== 'low') return;
+  applyQuality(value, { silent = false } = {}) {
+    if (!['auto', 'low', 'medium', 'high'].includes(value)) return;
     settings.quality = value;
     saveSettings();
-    this.quality = QUALITY[value];
-    this.lowEnd = value === 'low' || this.lowEnd;
+
+    this.tierName = this.pickTier();
+    this.quality = QUALITY[this.tierName];
+    this.lowEnd = this.quality.cheap;
+    this.perf.scale = 1;
+
+    // тени, разрешение, плотность частиц и «дешёвый» интерфейс применяем сразу
     const wantShadows = this.quality.shadows;
     if (this.renderer.shadowMap.enabled !== wantShadows) {
       this.renderer.shadowMap.enabled = wantShadows;
+      this.renderer.shadowMap.needsUpdate = true;
       this.scene.traverse((obj) => {
         if (!obj.material) return;
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) m.needsUpdate = true;
       });
     }
+    this.effects.setDensity(this.quality.density);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('perf-low', this.quality.cheap);
+    }
+
     this.onResize();
+    this.updateQualityHint();
+
+    if (!silent) {
+      const restart = this.builtCheapMaterials !== this.quality.cheap;
+      this.ui.syncSettingsUI();
+      this.ui.toast(
+        restart ? `${this.quality.label}: часть графики — после перезапуска` : `Графика: ${this.quality.label.toLowerCase()}`,
+        2.2,
+      );
+    }
+  }
+
+  updateQualityHint() {
+    if (!this.ui) return;
+    const ratio = this.perf.lastPixelRatio ? ` · ${Math.round(this.perf.lastPixelRatio * 100)}%` : '';
+    const preset = settings.quality === 'auto' ? `авто (${this.quality.label.toLowerCase()})` : this.quality.label.toLowerCase();
+    this.ui.setQualityHint(`Пресет: ${preset}${ratio}${this.quality.shadows ? ' · тени' : ' · без теней'}`);
   }
 
   onResize() {
@@ -251,8 +366,8 @@ class Game {
     this.camera.aspect = w / h;
     this.camera.fov = this.camera.aspect < 1 ? 92 : 76;
     this.camera.updateProjectionMatrix();
-    this.applyRenderScale();
     this.renderer.setSize(w, h, false);
+    this.applyRenderScale();
     applyTouchLayout();
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
@@ -262,6 +377,11 @@ class Game {
 
   loop(timestamp) {
     requestAnimationFrame(this.loop);
+    // свернули вкладку/приложение — вообще ничего не считаем и не рисуем
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.lastTime = timestamp * 0.001;
+      return;
+    }
     const now = timestamp * 0.001;
     if (!this.lastTime) this.lastTime = now;
     let dt = now - this.lastTime;
@@ -270,8 +390,27 @@ class Game {
     if (dt <= 0.0001) dt = 0.0001;
 
     this.updatePerf(dt);
+
+    if (this.state !== 'playing') {
+      // меню и пауза не требуют 60 кадров: экономим батарею и не греем телефон
+      this.perf.renderAcc += dt;
+      if (this.perf.renderAcc < 0.055) return;
+      dt = Math.min(0.06, this.perf.renderAcc);
+      this.perf.renderAcc = 0;
+    }
+
     this.update(dt);
+    this.updateShadowTick(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Тени пересчитываем ~12 раз в секунду вместо каждого кадра: это целый лишний проход сцены. */
+  updateShadowTick(dt) {
+    if (!this.renderer || !this.renderer.shadowMap.enabled) return;
+    this.perf.shadowAcc = (this.perf.shadowAcc || 0) + dt;
+    if (this.perf.shadowAcc < 0.08) return;
+    this.perf.shadowAcc = 0;
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   update(dt) {
@@ -302,7 +441,7 @@ class Game {
   updatePlaying(dt) {
     const look = this.input.look;
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
-    this.gyro.consume(this.player);
+    this.gyro.consume(this.player, dt);
 
     this.player.update(dt, this.input, this.world.colliders, this.world.half, this.audio);
     this.player.applyToCamera();
@@ -488,37 +627,59 @@ class Game {
     perf.acc += dt;
     if (perf.acc < 0.5) return;
 
-    const fps = perf.frames / perf.acc;
+    const fps = perf.frames / Math.max(0.001, perf.acc);
     perf.lastFps = fps;
     perf.frames = 0;
     perf.acc = 0;
 
     if (settings.showFps) this.ui.setFps(fps);
-
-    // авто-разрешение: держим кадры около 50–60, не размывая картинку заранее
     if (this.state !== 'playing') return;
-    if (fps < 44 && perf.scale > 0.62) {
-      perf.scale = Math.max(0.62, perf.scale - 0.1);
+
+    // «губернатор»: плавно подстраиваем разрешение, чтобы не было просадок
+    if (fps < 48) {
+      perf.slow += 1;
+      perf.fast = 0;
+    } else if (fps > 57) {
+      perf.fast += 1;
+      perf.slow = 0;
+    } else {
+      perf.slow = 0;
+      perf.fast = 0;
+    }
+
+    if (perf.slow >= 2 && perf.scale > 0.5) {
+      perf.scale = Math.max(0.5, perf.scale - 0.1);
+      perf.slow = 0;
       this.applyRenderScale();
-    } else if (fps > 57 && perf.scale < 1) {
-      perf.scale = Math.min(1, perf.scale + 0.06);
+    } else if (perf.fast >= 4 && perf.scale < 1) {
+      perf.scale = Math.min(1, perf.scale + 0.05);
+      perf.fast = 0;
       this.applyRenderScale();
     }
   }
 
+  /** Разрешение рендера: держим фиксированный бюджет пикселей, а не DPR устройства. */
   applyRenderScale() {
     if (!this.renderer) return;
-    const base = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
-    this.renderer.setPixelRatio(Math.max(0.6, base * this.perf.scale));
+    const w = Math.max(1, window.innerWidth || 1);
+    const h = Math.max(1, window.innerHeight || 1);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.quality.maxDpr || 1.5);
+    const budget = (this.quality.pixelBudget || 1200000) * this.perf.scale;
+    const fit = Math.sqrt(budget / (w * h));
+    const ratio = Math.max(0.55, Math.min(dpr, fit));
+    if (Math.abs(ratio - (this.perf.lastPixelRatio || 0)) > 0.01) {
+      this.renderer.setPixelRatio(ratio);
+      this.perf.lastPixelRatio = ratio;
+      this.updateQualityHint();
+    }
   }
 
   autoDetectQuality() {
-    const fps = this.perf.lastFps;
-    const suggested = fps && fps < 45 ? 'low' : 'high';
-    this.perf.scale = 1;
-    this.applyQuality(suggested);
+    const fps = this.perf.lastFps || 60;
+    const suggested = fps < 42 ? 'low' : fps < 54 ? 'medium' : 'high';
+    this.applyQuality(suggested, { silent: true });
     this.ui.syncSettingsUI();
-    this.ui.toast(suggested === 'low' ? 'Включил быстрое качество' : 'Включил высокое качество', 1.8);
+    this.ui.toast(`Графика: ${this.quality.label.toLowerCase()} · ${Math.round(fps)} FPS`, 2.2);
   }
 
   // ---------------- обновления из APK ----------------
@@ -607,6 +768,8 @@ class Game {
   // ---------------- состояния ----------------
 
   startRun() {
+    this.ui.setQuickOpen(false);
+    this.input.setLookEnabled(true);
     this.audio.unlock();
     this.audio.startAmbient();
 
@@ -644,6 +807,8 @@ class Game {
 
   pause() {
     if (this.state !== 'playing') return;
+    this.ui.setQuickOpen(false);
+    this.input.setLookEnabled(true);
     this.state = 'paused';
     this.input.setEnabled(false);
     this.input.releaseLock();
@@ -692,6 +857,8 @@ class Game {
     }
 
     this.gyro.setStrength(settings.gyro.strength);
+    this.gyro.setInvert(settings.gyro.invert);
+    this.gyro.setSmoothing(settings.gyro.smoothing);
     settings.gyro.enabled = true;
     saveSettings();
     this.ui.setGyroToggle(true);
@@ -741,6 +908,8 @@ class Game {
   }
 
   toMenu() {
+    this.ui.setQuickOpen(false);
+    this.input.setLookEnabled(true);
     this.state = 'menu';
     this.input.setEnabled(false);
     this.input.releaseLock();

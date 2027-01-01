@@ -156,6 +156,9 @@ const TOWER_COLOR = 0x0b0e18;
 
 export function buildWorld(scene, options = {}) {
   const shadows = options.shadows !== false;
+  // дешёвые материалы (Lambert вместо PBR) и меньше источников света на слабых устройствах
+  const cheap = options.cheap === true;
+  const pointLights = options.pointLights !== false;
   const half = CONFIG.arena.half;
   const wallHeight = CONFIG.arena.wallHeight;
 
@@ -178,7 +181,9 @@ export function buildWorld(scene, options = {}) {
   const gridTex = makeGridTexture();
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4),
-    new THREE.MeshStandardMaterial({
+    cheap
+      ? new THREE.MeshLambertMaterial({ map: gridTex, color: 0xeaf0ff })
+      : new THREE.MeshStandardMaterial({
       map: gridTex,
       color: 0xeaf0ff,
       roughness: 0.72,
@@ -310,9 +315,11 @@ export function buildWorld(scene, options = {}) {
   coreRing.rotation.x = Math.PI / 2.4;
   core.add(coreRing);
 
-  const coreLight = new THREE.PointLight(NEON.violet, 80, 26, 2);
-  coreLight.position.set(0, 2.4, 0);
-  core.add(coreLight);
+  if (pointLights) {
+    const coreLight = new THREE.PointLight(NEON.violet, 80, 26, 2);
+    coreLight.position.set(0, 2.4, 0);
+    core.add(coreLight);
+  }
 
   root.add(core);
   targets.push(coreGlass, coreHeart);
@@ -358,7 +365,9 @@ export function buildWorld(scene, options = {}) {
   for (const geo of structure) geo.dispose();
   const structureMesh = new THREE.Mesh(
     structureGeo,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.26 }),
+    cheap
+      ? new THREE.MeshLambertMaterial({ vertexColors: true })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.26 }),
   );
   structureMesh.castShadow = shadows;
   structureMesh.receiveShadow = shadows;
@@ -397,21 +406,27 @@ export function buildWorld(scene, options = {}) {
   }
   scene.add(sun);
 
-  const fillPink = new THREE.PointLight(NEON.pink, 60, 30, 2);
-  fillPink.position.set(-15, 5, 15);
-  scene.add(fillPink);
+  if (pointLights) {
+    const fillPink = new THREE.PointLight(NEON.pink, 60, 30, 2);
+    fillPink.position.set(-15, 5, 15);
+    scene.add(fillPink);
 
-  const fillCyan = new THREE.PointLight(NEON.cyan, 60, 30, 2);
-  fillCyan.position.set(15, 5, -15);
-  scene.add(fillCyan);
+    const fillCyan = new THREE.PointLight(NEON.cyan, 60, 30, 2);
+    fillCyan.position.set(15, 5, -15);
+    scene.add(fillCyan);
 
-  animated.push((t) => {
-    fillPink.intensity = 58 + Math.sin(t * 1.7) * 12;
-    fillCyan.intensity = 58 + Math.cos(t * 1.3) * 12;
-  });
+    animated.push((t) => {
+      fillPink.intensity = 58 + Math.sin(t * 1.7) * 12;
+      fillCyan.intensity = 58 + Math.cos(t * 1.3) * 12;
+    });
+  } else {
+    // без точечных источников поднимаем общий свет, чтобы арена не стала плоской
+    hemi.intensity = 2.5;
+    ambient.intensity = 0.8;
+  }
 
   // ---------- небо ----------
-  const starCount = 600;
+  const starCount = cheap ? 240 : 600;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
     const r = 110 + Math.random() * 40;

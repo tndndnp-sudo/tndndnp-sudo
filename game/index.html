@@ -83,6 +83,59 @@
         <div class="kill-feed" id="killFeed"></div>
 
         <button class="hud-pause" id="hudPause" aria-label="Пауза">II</button>
+        <button class="hud-gear" id="hudSettings" aria-label="Настройки управления">⚙</button>
+
+        <!-- быстрые настройки управления прямо в бою -->
+        <div id="quick" class="quick is-hidden">
+          <div class="quick-head">
+            <span>Управление в бою</span>
+            <button id="quickClose" class="quick-close" aria-label="Закрыть">✓</button>
+          </div>
+
+          <label class="quick-row">
+            <span>Чувствительность</span>
+            <input id="qSens" type="range" min="20" max="240" step="5" />
+            <b id="qSensValue">1.00</b>
+          </label>
+          <label class="quick-row">
+            <span>Свайп-прицел</span>
+            <input id="qTouch" type="range" min="60" max="500" step="10" />
+            <b id="qTouchValue">2.4</b>
+          </label>
+          <label class="quick-row">
+            <span>Свайп по «огонь»</span>
+            <input id="qFireDrag" type="range" min="20" max="250" step="5" />
+            <b id="qFireDragValue">1.15</b>
+          </label>
+          <label class="quick-row">
+            <span>Гироскоп</span>
+            <span class="switch">
+              <input id="qGyro" type="checkbox" />
+              <i></i>
+            </span>
+          </label>
+          <label class="quick-row">
+            <span>Сила гироскопа</span>
+            <input id="qGyroStrength" type="range" min="30" max="200" step="5" />
+            <b id="qGyroStrengthValue">1.00</b>
+          </label>
+          <label class="quick-row">
+            <span>Сглаживание</span>
+            <input id="qGyroSmooth" type="range" min="0" max="85" step="5" />
+            <b id="qGyroSmoothValue">0%</b>
+          </label>
+          <label class="quick-row">
+            <span>Инверсия гиро</span>
+            <span class="switch">
+              <input id="qGyroInvert" type="checkbox" />
+              <i></i>
+            </span>
+          </label>
+          <div class="quick-actions">
+            <button id="qRecenter" class="btn ghost tiny">ЦЕНТР</button>
+            <button id="qButtons" class="btn ghost tiny">КНОПКИ</button>
+          </div>
+        </div>
       </div>
 
       <!-- ============ ТАЧ-УПРАВЛЕНИЕ ============ -->
@@ -93,7 +146,7 @@
         <div id="lookZone" class="look-zone"></div>
         <button id="fireBtn" class="touch-btn fire">ОГОНЬ</button>
         <button id="jumpBtn" class="touch-btn small jump">↑</button>
-        <button id="switchBtn" class="touch-btn small switch">⇄</button>
+        <button id="switchBtn" class="touch-btn small swap">⇄</button>
         <button id="reloadBtn" class="touch-btn small reload">↻</button>
       </div>
 
@@ -133,6 +186,16 @@
                 <b id="sensValue">1.00</b>
               </label>
               <label class="row">
+                <span>Свайп-прицел</span>
+                <input id="touchLook" type="range" min="60" max="500" step="10" value="240" />
+                <b id="touchLookValue">2.4</b>
+              </label>
+              <label class="row">
+                <span>Свайп по «огонь»</span>
+                <input id="fireDragLook" type="range" min="20" max="250" step="5" value="115" />
+                <b id="fireDragLookValue">1.15</b>
+              </label>
+              <label class="row">
                 <span>Гироскоп</span>
                 <span class="switch">
                   <input id="gyroToggle" type="checkbox" />
@@ -143,6 +206,18 @@
                 <span>Сила гироскопа</span>
                 <input id="gyroStrength" type="range" min="30" max="200" value="100" />
                 <b id="gyroStrengthValue">1.00</b>
+              </label>
+              <label class="row">
+                <span>Сглаживание</span>
+                <input id="gyroSmooth" type="range" min="0" max="85" step="5" value="0" />
+                <b id="gyroSmoothValue">0%</b>
+              </label>
+              <label class="row">
+                <span>Инверсия наклона</span>
+                <span class="switch">
+                  <input id="gyroInvert" type="checkbox" />
+                  <i></i>
+                </span>
               </label>
               <div class="row actions">
                 <button id="gyroRecenter" class="btn ghost tiny">ЦЕНТР ПРИЦЕЛА</button>
@@ -194,9 +269,12 @@
               <label class="row">
                 <span>Качество</span>
                 <select id="qualitySelect">
-                  <option value="high">Высокое</option>
+                  <option value="auto">Авто (по FPS)</option>
                   <option value="low">Быстрое</option>
+                  <option value="medium">Среднее</option>
+                  <option value="high">Высокое</option>
                 </select>
+                <em id="qualityHint" class="hint-text"></em>
               </label>
               <label class="row">
                 <span>Счётчик FPS</span>

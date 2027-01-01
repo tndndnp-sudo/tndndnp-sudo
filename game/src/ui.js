@@ -74,6 +74,35 @@ export class UI {
     this.updateProgress = $('updateProgress');
     this.updateProgressBar = $('updateProgressBar');
 
+    // быстрая настройка управления прямо в бою
+    this.quick = $('quick');
+    this.quickOpenBtn = $('hudSettings');
+    this.quickCloseBtn = $('quickClose');
+    this.qSens = $('qSens');
+    this.qSensValue = $('qSensValue');
+    this.qTouch = $('qTouch');
+    this.qTouchValue = $('qTouchValue');
+    this.qFireDrag = $('qFireDrag');
+    this.qFireDragValue = $('qFireDragValue');
+    this.qGyro = $('qGyro');
+    this.qGyroStrength = $('qGyroStrength');
+    this.qGyroStrengthValue = $('qGyroStrengthValue');
+    this.qGyroSmooth = $('qGyroSmooth');
+    this.qGyroSmoothValue = $('qGyroSmoothValue');
+    this.qGyroInvert = $('qGyroInvert');
+    this.qRecenter = $('qRecenter');
+    this.qButtons = $('qButtons');
+
+    // управление в меню/паузе
+    this.touchLook = $('touchLook');
+    this.touchLookValue = $('touchLookValue');
+    this.fireDragLook = $('fireDragLook');
+    this.fireDragLookValue = $('fireDragLookValue');
+    this.gyroSmooth = $('gyroSmooth');
+    this.gyroSmoothValue = $('gyroSmoothValue');
+    this.gyroInvert = $('gyroInvert');
+    this.qualityHint = $('qualityHint');
+
     this.onSensitivity = null;
     this.onQuality = null;
     this.onGyroToggle = null;
@@ -87,8 +116,13 @@ export class UI {
     this.onAutoQuality = null;
     this.onCheckUpdate = null;
     this.onDownloadUpdate = null;
+    this.onLookChange = null;
+    this.onGyroSmoothing = null;
+    this.onGyroInvert = null;
+    this.onQuickToggle = null;
 
     this.hitTimer = 0;
+    this.hudCache = {};
     this.flashValue = 0;
     this.toastTimer = 0;
     this.lastGap = -1;
@@ -102,9 +136,7 @@ export class UI {
   bindSettings() {
     if (this.sensInput) {
       this.sensInput.addEventListener('input', (e) => {
-        const value = (Number(e.target.value) || 100) / 100;
-        if (this.sensValue) this.sensValue.textContent = value.toFixed(2);
-        if (this.onSensitivity) this.onSensitivity(value);
+        this.emitSensitivity((Number(e.target.value) || 100) / 100);
       });
     }
 
@@ -122,9 +154,7 @@ export class UI {
 
     if (this.gyroStrength) {
       this.gyroStrength.addEventListener('input', (e) => {
-        const value = (Number(e.target.value) || 100) / 100;
-        if (this.gyroStrengthValue) this.gyroStrengthValue.textContent = value.toFixed(2);
-        if (this.onGyroStrength) this.onGyroStrength(value);
+        this.emitGyroStrength((Number(e.target.value) || 100) / 100);
       });
     }
 
@@ -198,6 +228,99 @@ export class UI {
         if (this.onDownloadUpdate) this.onDownloadUpdate();
       });
     }
+
+    // --- быстрая панель в бою ---
+    if (this.quickOpenBtn) {
+      this.quickOpenBtn.addEventListener('click', () => this.toggleQuick());
+    }
+    if (this.quickCloseBtn) {
+      this.quickCloseBtn.addEventListener('click', () => this.setQuickOpen(false));
+    }
+    if (this.qRecenter) {
+      this.qRecenter.addEventListener('click', () => {
+        if (this.onGyroRecenter) this.onGyroRecenter();
+      });
+    }
+    if (this.qButtons) {
+      this.qButtons.addEventListener('click', () => {
+        this.setQuickOpen(false);
+        if (this.onLayoutOpen) this.onLayoutOpen();
+      });
+    }
+
+    const bindPair = (slider, output, handler, divisor = 100, digits = 2) => {
+      if (!slider) return;
+      const show = (raw) => {
+        const value = Number(raw) / divisor;
+        if (output) output.textContent = value.toFixed(digits);
+        return value;
+      };
+      slider.addEventListener('input', (e) => {
+        const value = show(e.target.value);
+        if (handler) handler(value);
+      });
+      show(slider.value);
+    };
+
+    bindPair(this.qSens, this.qSensValue, (v) => this.emitSensitivity(v));
+    bindPair(this.touchLook, this.touchLookValue, (v) => this.emitLook({ touch: v }), 100, 1);
+    bindPair(this.qTouch, this.qTouchValue, (v) => this.emitLook({ touch: v }), 100, 1);
+    bindPair(this.qFireDrag, this.qFireDragValue, (v) => this.emitLook({ fireDrag: v }));
+    bindPair(this.fireDragLook, this.fireDragLookValue, (v) => this.emitLook({ fireDrag: v }));
+    bindPair(this.qGyroStrength, this.qGyroStrengthValue, (v) => this.emitGyroStrength(v));
+    bindPair(this.gyroSmooth, this.gyroSmoothValue, (v) => this.emitGyroSmoothing(v));
+    bindPair(this.qGyroSmooth, this.qGyroSmoothValue, (v) => this.emitGyroSmoothing(v));
+
+    const bindToggle = (el, handler) => {
+      if (!el) return;
+      el.addEventListener('change', () => handler(!!el.checked));
+    };
+    bindToggle(this.qGyro, (v) => {
+      if (this.onGyroToggle) this.onGyroToggle(v);
+    });
+    bindToggle(this.gyroInvert, (v) => this.emitGyroInvert(v));
+    bindToggle(this.qGyroInvert, (v) => this.emitGyroInvert(v));
+  }
+
+  emitSensitivity(value) {
+    this.setSensValue(value);
+    if (this.onSensitivity) this.onSensitivity(value);
+  }
+
+  emitLook(patch) {
+    if (this.onLookChange) this.onLookChange(patch);
+  }
+
+  emitGyroStrength(value) {
+    this.setGyroStrengthValue(value);
+    if (this.onGyroStrength) this.onGyroStrength(value);
+  }
+
+  emitGyroSmoothing(value) {
+    this.setGyroSmoothValue(value);
+    if (this.onGyroSmoothing) this.onGyroSmoothing(value);
+  }
+
+  emitGyroInvert(value) {
+    if (this.gyroInvert) this.gyroInvert.checked = !!value;
+    if (this.qGyroInvert) this.qGyroInvert.checked = !!value;
+    if (this.onGyroInvert) this.onGyroInvert(value);
+  }
+
+  // ---------------- быстрая панель в бою ----------------
+
+  get quickOpen() {
+    return !!(this.quick && !this.quick.classList.contains('is-hidden'));
+  }
+
+  toggleQuick() {
+    this.setQuickOpen(!this.quickOpen);
+  }
+
+  setQuickOpen(open) {
+    if (!this.quick) return;
+    this.quick.classList.toggle('is-hidden', !open);
+    if (this.onQuickToggle) this.onQuickToggle(!!open);
   }
 
   // ---------------- оружие / fps / обновления ----------------
@@ -249,15 +372,62 @@ export class UI {
     }
   }
 
+  setSensValue(value) {
+    const text = Number(value).toFixed(2);
+    if (this.sensValue) this.sensValue.textContent = text;
+    if (this.qSensValue) this.qSensValue.textContent = text;
+    if (this.sensInput) this.sensInput.value = String(Math.round(value * 100));
+    if (this.qSens) this.qSens.value = String(Math.round(value * 100));
+  }
+
+  setGyroStrengthValue(value) {
+    const text = Number(value).toFixed(2);
+    if (this.gyroStrengthValue) this.gyroStrengthValue.textContent = text;
+    if (this.qGyroStrengthValue) this.qGyroStrengthValue.textContent = text;
+    if (this.gyroStrength) this.gyroStrength.value = String(Math.round(value * 100));
+    if (this.qGyroStrength) this.qGyroStrength.value = String(Math.round(value * 100));
+  }
+
+  setGyroSmoothValue(value) {
+    const text = Number(value).toFixed(2);
+    if (this.gyroSmoothValue) this.gyroSmoothValue.textContent = text;
+    if (this.qGyroSmoothValue) this.qGyroSmoothValue.textContent = text;
+    if (this.gyroSmooth) this.gyroSmooth.value = String(Math.round(value * 100));
+    if (this.qGyroSmooth) this.qGyroSmooth.value = String(Math.round(value * 100));
+  }
+
+  setTouchLookValue(value) {
+    if (this.touchLookValue) this.touchLookValue.textContent = Number(value).toFixed(1);
+    if (this.qTouchValue) this.qTouchValue.textContent = Number(value).toFixed(1);
+    if (this.touchLook) this.touchLook.value = String(Math.round(value * 100));
+    if (this.qTouch) this.qTouch.value = String(Math.round(value * 100));
+  }
+
+  setFireDragValue(value) {
+    const text = Number(value).toFixed(2);
+    if (this.fireDragLookValue) this.fireDragLookValue.textContent = text;
+    if (this.qFireDragValue) this.qFireDragValue.textContent = text;
+    if (this.fireDragLook) this.fireDragLook.value = String(Math.round(value * 100));
+    if (this.qFireDrag) this.qFireDrag.value = String(Math.round(value * 100));
+  }
+
+  setQualityHint(text) {
+    if (this.qualityHint) this.qualityHint.textContent = text || '';
+  }
+
   /** Подтягивает значения контролов из settings. */
   syncSettingsUI() {
     const cfg = settings;
-    if (this.sensInput) this.sensInput.value = String(Math.round(cfg.sensitivity * 100));
-    if (this.sensValue) this.sensValue.textContent = cfg.sensitivity.toFixed(2);
     if (this.qualitySelect) this.qualitySelect.value = cfg.quality;
+    this.setSensValue(cfg.sensitivity);
+    this.setGyroStrengthValue(cfg.gyro.strength);
+    this.setGyroSmoothValue(cfg.gyro.smoothing);
+    this.setTouchLookValue(cfg.look.touch);
+    this.setFireDragValue(cfg.look.fireDrag);
     if (this.gyroToggle) this.gyroToggle.checked = !!cfg.gyro.enabled;
-    if (this.gyroStrength) this.gyroStrength.value = String(Math.round(cfg.gyro.strength * 100));
-    if (this.gyroStrengthValue) this.gyroStrengthValue.textContent = cfg.gyro.strength.toFixed(2);
+    if (this.qGyro) this.qGyro.checked = !!cfg.gyro.enabled;
+    if (this.gyroInvert) this.gyroInvert.checked = !!cfg.gyro.invert;
+    if (this.qGyroInvert) this.qGyroInvert.checked = !!cfg.gyro.invert;
     if (this.crossStyle) this.crossStyle.value = cfg.crosshair.style;
     if (this.crossSize) this.crossSize.value = String(Math.round(cfg.crosshair.size * 100));
     if (this.crossSizeValue) this.crossSizeValue.textContent = `${Math.round(cfg.crosshair.size * 100)}%`;
@@ -325,29 +495,65 @@ export class UI {
   // ---------------- HUD ----------------
 
   updateHUD(state) {
-    if (this.waveValue) this.waveValue.textContent = String(state.wave);
-    if (this.scoreValue) this.scoreValue.textContent = String(state.score);
+    // каждый HUD-кадр пишем в DOM только изменившиеся значения: лишние записи
+    // в стили заставляют WebView пересчитывать раскладку и роняют FPS на телефоне
+    const cache = this.hudCache;
+
+    if (cache.wave !== state.wave) {
+      cache.wave = state.wave;
+      if (this.waveValue) this.waveValue.textContent = String(state.wave);
+    }
+    if (cache.score !== state.score) {
+      cache.score = state.score;
+      if (this.scoreValue) this.scoreValue.textContent = String(state.score);
+    }
 
     const hpFrac = Math.max(0, state.health / state.maxHealth);
-    if (this.hpBar) this.hpBar.style.width = `${hpFrac * 100}%`;
-    if (this.hpValue) this.hpValue.textContent = String(Math.max(0, Math.ceil(state.health)));
-    if (this.hpVital) this.hpVital.classList.toggle('low', hpFrac <= 0.35);
+    const hpRounded = Math.round(hpFrac * 200) / 200;
+    if (cache.hpFrac !== hpRounded) {
+      cache.hpFrac = hpRounded;
+      if (this.hpBar) this.hpBar.style.width = `${hpFrac * 100}%`;
+      if (this.hpVital) this.hpVital.classList.toggle('low', hpFrac <= 0.35);
+    }
+    const hpValue = String(Math.max(0, Math.ceil(state.health)));
+    if (cache.hpValue !== hpValue) {
+      cache.hpValue = hpValue;
+      if (this.hpValue) this.hpValue.textContent = hpValue;
+    }
 
     const armorFrac = Math.max(0, state.armor / state.maxArmor);
-    if (this.armorBar) this.armorBar.style.width = `${armorFrac * 100}%`;
-    if (this.armorValue) this.armorValue.textContent = String(Math.max(0, Math.round(state.armor)));
+    const armorRounded = Math.round(armorFrac * 200) / 200;
+    if (cache.armorFrac !== armorRounded) {
+      cache.armorFrac = armorRounded;
+      if (this.armorBar) this.armorBar.style.width = `${armorFrac * 100}%`;
+    }
+    const armorValue = String(Math.max(0, Math.round(state.armor)));
+    if (cache.armorValue !== armorValue) {
+      cache.armorValue = armorValue;
+      if (this.armorValue) this.armorValue.textContent = armorValue;
+    }
 
     const melee = !!state.weaponIsMelee;
-    if (this.ammoValue) this.ammoValue.textContent = melee ? '∞' : String(state.ammo);
-    if (this.ammoMax) this.ammoMax.textContent = melee ? '' : `/ ${state.magSize}`;
-    if (this.ammoBar) this.ammoBar.style.width = melee ? '100%' : `${(state.ammo / state.magSize) * 100}%`;
-    if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', !melee && state.ammo === 0);
+    if (cache.ammoKey !== `${melee}:${state.ammo}:${state.magSize}`) {
+      cache.ammoKey = `${melee}:${state.ammo}:${state.magSize}`;
+      if (this.ammoValue) this.ammoValue.textContent = melee ? '∞' : String(state.ammo);
+      if (this.ammoMax) this.ammoMax.textContent = melee ? '' : `/ ${state.magSize}`;
+      if (this.ammoBar) this.ammoBar.style.width = melee ? '100%' : `${(state.ammo / state.magSize) * 100}%`;
+      if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', !melee && state.ammo === 0);
+    }
 
-    if (this.reloadHint) this.reloadHint.classList.toggle('is-hidden', !state.showReloadHint);
+    if (cache.reloadHint !== state.showReloadHint) {
+      cache.reloadHint = state.showReloadHint;
+      if (this.reloadHint) this.reloadHint.classList.toggle('is-hidden', !state.showReloadHint);
+    }
 
     if (this.waveProgress) {
       const done = Math.min(1, Math.max(0, state.waveClearedFraction));
-      this.waveProgress.style.width = `${done * 100}%`;
+      const rounded = Math.round(done * 100);
+      if (cache.waveDone !== rounded) {
+        cache.waveDone = rounded;
+        this.waveProgress.style.width = `${done * 100}%`;
+      }
     }
 
     const gap = (5 + state.spread * 320) * settings.crosshair.size + state.speedRatio * 4;
