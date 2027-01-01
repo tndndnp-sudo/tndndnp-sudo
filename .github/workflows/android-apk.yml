@@ -62,6 +62,10 @@ jobs:
         working-directory: game
         run: npm ci
 
+      - name: Run tests
+        working-directory: game
+        run: npm test
+
       - name: Build web bundle
         working-directory: game
         run: npm run build

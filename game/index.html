@@ -20,12 +20,13 @@
         <div id="vignette" class="vignette"></div>
         <div id="damageFlash" class="damage-flash"></div>
 
-        <div class="crosshair" id="crosshair">
+        <div class="crosshair" id="crosshair" data-style="cross">
           <i class="ch ch-top"></i>
           <i class="ch ch-bottom"></i>
           <i class="ch ch-left"></i>
           <i class="ch ch-right"></i>
           <i class="ch-dot"></i>
+          <i class="ch-ring"></i>
         </div>
         <div class="hitmarker" id="hitmarker">
           <i></i><i></i><i></i><i></i>
@@ -88,6 +89,22 @@
         <button id="reloadBtn" class="touch-btn small reload">↻</button>
       </div>
 
+      <!-- ============ РЕДАКТОР РАСКЛАДКИ ============ -->
+      <div id="layoutEditor" class="layout-editor is-hidden">
+        <div class="edit-backdrop"></div>
+        <div class="edit-hint">
+          <span class="edit-title">Раскладка кнопок</span>
+          <span class="edit-sub">Перетащи кнопки туда, где удобно большим пальцам</span>
+          <label class="edit-size">
+            Размер
+            <input id="layoutSize" type="range" min="70" max="150" step="5" value="100" />
+            <b id="layoutSizeValue">100%</b>
+          </label>
+          <button id="layoutReset" class="btn ghost tiny">СБРОС</button>
+          <button id="layoutDone" class="btn primary tiny">ГОТОВО</button>
+        </div>
+      </div>
+
       <!-- ============ МЕНЮ ============ -->
       <div id="menu" class="screen">
         <div class="screen-inner">
@@ -98,19 +115,82 @@
 
           <button class="btn primary" id="playBtn">ИГРАТЬ</button>
 
-          <div class="settings">
-            <label class="row">
-              <span>Чувствительность</span>
-              <input id="sensInput" type="range" min="20" max="240" value="100" />
-              <b id="sensValue">1.00</b>
-            </label>
-            <label class="row">
-              <span>Качество</span>
-              <select id="qualitySelect">
-                <option value="high">Высокое</option>
-                <option value="low">Быстрое</option>
-              </select>
-            </label>
+          <!-- общая панель настроек, при открытии паузы переезжает туда -->
+          <div id="settingsPanel" class="settings-panel">
+            <details class="settings-group" open>
+              <summary>Управление</summary>
+              <label class="row">
+                <span>Чувствительность</span>
+                <input id="sensInput" type="range" min="20" max="240" value="100" />
+                <b id="sensValue">1.00</b>
+              </label>
+              <label class="row">
+                <span>Гироскоп</span>
+                <span class="switch">
+                  <input id="gyroToggle" type="checkbox" />
+                  <i></i>
+                </span>
+              </label>
+              <label class="row">
+                <span>Сила гироскопа</span>
+                <input id="gyroStrength" type="range" min="30" max="200" value="100" />
+                <b id="gyroStrengthValue">1.00</b>
+              </label>
+              <div class="row actions">
+                <button id="gyroRecenter" class="btn ghost tiny">ЦЕНТР ПРИЦЕЛА</button>
+              </div>
+            </details>
+
+            <details class="settings-group">
+              <summary>Прицел</summary>
+              <label class="row">
+                <span>Форма</span>
+                <select id="crossStyle">
+                  <option value="cross">Перекрестие</option>
+                  <option value="crossdot">Перекрестие + точка</option>
+                  <option value="dot">Точка</option>
+                  <option value="ring">Кольцо</option>
+                </select>
+              </label>
+              <label class="row">
+                <span>Размер</span>
+                <input id="crossSize" type="range" min="60" max="170" value="100" />
+                <b id="crossSizeValue">100%</b>
+              </label>
+              <div class="row swatches-row">
+                <span>Цвет</span>
+                <div class="swatches" id="crossSwatches">
+                  <button class="swatch" data-color="#9ffcff" style="--sw: #9ffcff" aria-label="Голубой"></button>
+                  <button class="swatch" data-color="#7dff9b" style="--sw: #7dff9b" aria-label="Зелёный"></button>
+                  <button class="swatch" data-color="#ff5fa2" style="--sw: #ff5fa2" aria-label="Розовый"></button>
+                  <button class="swatch" data-color="#ffffff" style="--sw: #ffffff" aria-label="Белый"></button>
+                  <button class="swatch" data-color="#ffb347" style="--sw: #ffb347" aria-label="Оранжевый"></button>
+                </div>
+              </div>
+            </details>
+
+            <details class="settings-group">
+              <summary>Кнопки</summary>
+              <label class="row">
+                <span>Размер кнопок</span>
+                <input id="buttonsScale" type="range" min="70" max="150" step="5" value="100" />
+                <b id="buttonsScaleValue">100%</b>
+              </label>
+              <div class="row actions">
+                <button id="layoutBtn" class="btn ghost tiny">РАССТАВИТЬ КНОПКИ</button>
+              </div>
+            </details>
+
+            <details class="settings-group">
+              <summary>Графика</summary>
+              <label class="row">
+                <span>Качество</span>
+                <select id="qualitySelect">
+                  <option value="high">Высокое</option>
+                  <option value="low">Быстрое</option>
+                </select>
+              </label>
+            </details>
           </div>
 
           <div class="controls-help" id="helpDesktop">
@@ -125,8 +205,8 @@
           <div class="controls-help is-hidden" id="helpTouch">
             <div><kbd>Левый стик</kbd><span>движение</span></div>
             <div><kbd>Свайп справа</kbd><span>прицел</span></div>
-            <div><kbd>ОГОНЬ</kbd><span>стрельба</span></div>
-            <div><kbd>↻</kbd><span>перезарядка</span></div>
+            <div><kbd>ОГОНЬ</kbd><span>стрельба + прицел</span></div>
+            <div><kbd>Гироскоп</kbd><span>доводка прицела</span></div>
           </div>
 
           <p class="best">Рекорд: <b id="bestValue">0</b></p>
@@ -138,13 +218,7 @@
         <div class="screen-inner compact">
           <h2>ПАУЗА</h2>
           <button class="btn primary" id="resumeBtn">ПРОДОЛЖИТЬ</button>
-          <div class="settings">
-            <label class="row">
-              <span>Чувствительность</span>
-              <input id="sensInput2" type="range" min="20" max="240" value="100" />
-              <b id="sensValue2">1.00</b>
-            </label>
-          </div>
+          <div class="settings-host" id="pauseSettingsHost"></div>
           <button class="btn ghost" id="restartBtn">НАЧАТЬ ЗАНОВО</button>
           <button class="btn ghost" id="menuBtn">В МЕНЮ</button>
         </div>

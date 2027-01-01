@@ -25,6 +25,9 @@ export class Input {
     this.moveX = 0;
     this.moveY = 0;
     this.touchLookScale = 2.4;
+    // свайп по кнопке «огонь» тоже крутит прицел — можно целиться, не отпуская палец
+    this.fireDragLookScale = 1.15;
+    this.fireDrag = { active: false, id: null, lastX: 0, lastY: 0 };
 
     this.stick = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0 };
     this.lookPointer = { active: false, id: null, lastX: 0, lastY: 0 };
@@ -60,6 +63,8 @@ export class Input {
       this.stick.y = 0;
       this.lookPointer.active = false;
       this.lookPointer.id = null;
+      this.fireDrag.active = false;
+      this.fireDrag.id = null;
       const base = document.getElementById('stickBase');
       if (base) {
         base.classList.remove('active');
@@ -256,12 +261,38 @@ export class Input {
         this.firing = true;
         this.actions.add('fireDown');
         fireBtn.setPointerCapture?.(e.pointerId);
+        this.fireDrag.active = true;
+        this.fireDrag.id = e.pointerId;
+        this.fireDrag.lastX = e.clientX;
+        this.fireDrag.lastY = e.clientY;
       });
-      const stopFire = () => {
+
+      // палец на кнопке огня: движение по ней = поворот камеры
+      fireBtn.addEventListener('pointermove', (e) => {
+        if (!this.fireDrag.active || e.pointerId !== this.fireDrag.id) return;
+        e.preventDefault();
+        const dx = e.clientX - this.fireDrag.lastX;
+        const dy = e.clientY - this.fireDrag.lastY;
+        this.fireDrag.lastX = e.clientX;
+        this.fireDrag.lastY = e.clientY;
+        const k = this.touchLookScale * this.fireDragLookScale;
+        this.look.x += dx * k;
+        this.look.y += dy * k;
+      });
+
+      const stopFire = (e) => {
         this.firing = false;
+        if (!e || e.pointerId === undefined || e.pointerId === this.fireDrag.id) {
+          this.fireDrag.active = false;
+          this.fireDrag.id = null;
+        }
       };
       fireBtn.addEventListener('pointerup', stopFire);
       fireBtn.addEventListener('pointercancel', stopFire);
+      fireBtn.addEventListener('pointerleave', (e) => {
+        // с захватом указателя событие приходит только если палец реально ушёл
+        if (!fireBtn.hasPointerCapture?.(e.pointerId)) stopFire(e);
+      });
     }
 
     if (jumpBtn) {

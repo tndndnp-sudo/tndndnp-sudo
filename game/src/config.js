@@ -53,26 +53,84 @@ export const CONFIG = {
   },
 };
 
-export const SETTINGS_KEY = 'gryaz-arena-settings-v2';
+export const SETTINGS_KEY = 'gryaz-arena-settings-v3';
+export const LEGACY_SETTINGS_KEY = 'gryaz-arena-settings-v2';
 export const BEST_KEY = 'gryaz-arena-best-v1';
 
-export const settings = {
+/** Значения по умолчанию: от них считается и «Сброс». */
+export const DEFAULT_SETTINGS = {
   sensitivity: 1,
   quality: 'high',
+  gyro: { enabled: false, strength: 1 },
+  crosshair: { style: 'crossdot', color: '#9ffcff', size: 1 },
+  layout: {
+    scale: 1,
+    fire: { x: 86, y: 79 },
+    jump: { x: 89, y: 54 },
+    reload: { x: 68, y: 85 },
+  },
 };
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+export const settings = clone(DEFAULT_SETTINGS);
+
+/** Копирует только известные ключи нужного типа — мусор из localStorage не пролезет. */
+function assignKnown(target, source) {
+  if (!source || typeof source !== 'object') return;
+  for (const key of Object.keys(target)) {
+    const next = source[key];
+    if (next === undefined || next === null) continue;
+    if (typeof target[key] === 'object' && !Array.isArray(target[key])) {
+      assignKnown(target[key], next);
+    } else if (typeof next === typeof target[key]) {
+      target[key] = next;
+    }
+  }
+}
+
+function clampAll() {
+  settings.sensitivity = clamp(settings.sensitivity, 0.2, 2.4);
+  settings.gyro.strength = clamp(settings.gyro.strength, 0.3, 2);
+  settings.crosshair.size = clamp(settings.crosshair.size, 0.6, 1.7);
+  if (!['cross', 'crossdot', 'dot', 'ring'].includes(settings.crosshair.style)) {
+    settings.crosshair.style = DEFAULT_SETTINGS.crosshair.style;
+  }
+  if (!/^#[0-9a-f]{6}$/i.test(settings.crosshair.color)) {
+    settings.crosshair.color = DEFAULT_SETTINGS.crosshair.color;
+  }
+  settings.layout.scale = clamp(settings.layout.scale, 0.7, 1.5);
+  for (const key of ['fire', 'jump', 'reload']) {
+    const pos = settings.layout[key] || (settings.layout[key] = clone(DEFAULT_SETTINGS.layout[key]));
+    pos.x = clamp(Number(pos.x) || DEFAULT_SETTINGS.layout[key].x, 4, 96);
+    pos.y = clamp(Number(pos.y) || DEFAULT_SETTINGS.layout[key].y, 4, 96);
+  }
+  if (settings.quality !== 'low' && settings.quality !== 'high') settings.quality = 'high';
+}
 
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed.sensitivity === 'number') settings.sensitivity = clamp(parsed.sensitivity, 0.2, 2.4);
-      if (parsed.quality === 'low' || parsed.quality === 'high') settings.quality = parsed.quality;
+    if (raw) assignKnown(settings, JSON.parse(raw));
+    else {
+      // миграция со старой версии настроек
+      const legacy = localStorage.getItem(LEGACY_SETTINGS_KEY);
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        if (typeof parsed.sensitivity === 'number') settings.sensitivity = parsed.sensitivity;
+        if (parsed.quality) settings.quality = parsed.quality;
+      }
     }
   } catch (err) {
     /* приватный режим / запрет хранилища — играем на дефолтах */
   }
+  clampAll();
   return settings;
+}
+
+export function resetLayout() {
+  settings.layout = clone(DEFAULT_SETTINGS.layout);
+  return settings.layout;
 }
 
 export function saveSettings() {

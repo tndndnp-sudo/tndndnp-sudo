@@ -1,0 +1,287 @@
+// Проверка DOM-части игры (меню, HUD, ввод, гироскоп, раскладка кнопок, прицел)
+// в jsdom: загружаем собранный бандл с заглушкой WebGLRenderer.
+// Запуск: vite build --config tests/vite.ui.config.mjs && node tests/ui.test.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const bundlePath = path.join(root, 'tests', '.tmp', 'game.mjs');
+
+if (!fs.existsSync(bundlePath)) {
+  console.error('Нет сборки для теста. Запустите: vite build --config tests/vite.ui.config.mjs');
+  process.exit(1);
+}
+
+const html = fs
+  .readFileSync(path.join(root, 'index.html'), 'utf8')
+  .replace(/<script[\s\S]*?<\/script>/g, '');
+
+const dom = new JSDOM(html, { url: 'http://localhost:5173/', pretendToBeVisual: true });
+const { window } = dom;
+
+// гироскоп должен «существовать»
+window.DeviceOrientationEvent = class DeviceOrientationEvent extends window.Event {};
+
+// 2D-контекст для процедурных текстур
+const fake2d = () => {
+  const noop = () => {};
+  return new Proxy(
+    {
+      createLinearGradient: () => ({ addColorStop: noop }),
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    },
+    {
+      get(target, prop) {
+        return prop in target ? target[prop] : noop;
+      },
+      set() {
+        return true;
+      },
+    },
+  );
+};
+window.HTMLCanvasElement.prototype.getContext = () => fake2d();
+
+// ручной requestAnimationFrame — шагаем кадрами вручную
+let rafQueue = [];
+let rafId = 0;
+window.requestAnimationFrame = (cb) => {
+  rafQueue.push(cb);
+  return ++rafId;
+};
+window.cancelAnimationFrame = () => {};
+
+const globals = {
+  window,
+  document: window.document,
+  navigator: window.navigator,
+  location: window.location,
+  localStorage: window.localStorage,
+  requestAnimationFrame: window.requestAnimationFrame,
+  cancelAnimationFrame: window.cancelAnimationFrame,
+  HTMLElement: window.HTMLElement,
+  Element: window.Element,
+  Node: window.Node,
+  Event: window.Event,
+  KeyboardEvent: window.KeyboardEvent,
+  MouseEvent: window.MouseEvent,
+  PointerEvent: window.PointerEvent || window.MouseEvent,
+  CustomEvent: window.CustomEvent,
+  DeviceOrientationEvent: window.DeviceOrientationEvent,
+  getComputedStyle: window.getComputedStyle.bind(window),
+  setTimeout,
+  clearTimeout,
+  console,
+};
+for (const [key, value] of Object.entries(globals)) {
+  if (value === undefined) continue;
+  try {
+    Object.defineProperty(globalThis, key, { value, writable: true, configurable: true });
+  } catch (err) {
+    /* некоторые глобалы только для чтения */
+  }
+}
+window.innerWidth = 1280;
+window.innerHeight = 720;
+globalThis.innerWidth = 1280;
+globalThis.innerHeight = 720;
+
+const errors = [];
+const origError = console.error;
+console.error = (...args) => {
+  errors.push(args.map(String).join(' '));
+  origError(...args);
+};
+
+await import(bundlePath);
+
+const results = [];
+const check = (name, cond, extra = '') => {
+  results.push(`${cond ? 'PASS' : 'FAIL'} — ${name}${extra ? ' :: ' + extra : ''}`);
+  if (!cond) process.exitCode = 1;
+};
+
+const $ = (id) => window.document.getElementById(id);
+const text = (id) => ($(id) ? $(id).textContent.trim() : '<нет элемента>');
+let now = 0;
+const step = (frames = 1, dtMs = 16.7) => {
+  for (let i = 0; i < frames; i++) {
+    const queue = rafQueue;
+    rafQueue = [];
+    now += dtMs;
+    for (const cb of queue) cb(now);
+  }
+};
+const pointer = (type, { id = 1, x = 0, y = 0 } = {}) => {
+  const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+  Object.defineProperty(event, 'pointerId', { value: id });
+  return event;
+};
+
+const game = window.gryazGame;
+check('игра создана без исключения', !!game, errors.length ? String(errors[0]).slice(0, 200) : '');
+if (!game) {
+  console.log(results.join('\n'));
+  process.exit(1);
+}
+
+check('стартовый экран — меню', !$('menu').classList.contains('is-hidden'));
+check('HUD скрыт в меню', $('hud').classList.contains('is-hidden'));
+step(5);
+check('цикл рендера живёт', game.renderer.renders > 0, `renders=${game.renderer.renders}`);
+
+// ---------- старт игры ----------
+$('playBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(3);
+check('после «ИГРАТЬ» состояние playing', game.state === 'playing', game.state);
+check('меню скрыто', $('menu').classList.contains('is-hidden'));
+check('HUD показан', !$('hud').classList.contains('is-hidden'));
+check('волна 1 в HUD', text('waveValue') === '1', text('waveValue'));
+check('патроны 30 в HUD', text('ammoValue') === '30', text('ammoValue'));
+
+// ---------- движение клавиатурой ----------
+const z0 = game.player.pos.z;
+window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyW' }));
+step(60);
+window.dispatchEvent(new window.KeyboardEvent('keyup', { code: 'KeyW' }));
+check('игрок сдвинулся по W', Math.abs(game.player.pos.z - z0) > 1, `dz=${(game.player.pos.z - z0).toFixed(2)}`);
+
+// ---------- стрельба мышью ----------
+const ammo0 = game.weapon.ammo;
+game.canvas.dispatchEvent(new window.MouseEvent('mousedown', { button: 0, bubbles: true }));
+step(40);
+window.dispatchEvent(new window.MouseEvent('mouseup', { button: 0 }));
+check('стрельба тратит патроны', game.weapon.ammo < ammo0, `${ammo0} -> ${game.weapon.ammo}`);
+check('HUD обновил патроны', text('ammoValue') === String(game.weapon.ammo), text('ammoValue'));
+
+// ---------- перезарядка ----------
+window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyR' }));
+step(2);
+window.dispatchEvent(new window.KeyboardEvent('keyup', { code: 'KeyR' }));
+check('перезарядка запустилась', game.weapon.reloading === true);
+step(120);
+check('перезарядка завершилась', game.weapon.ammo === 30, `ammo=${game.weapon.ammo}`);
+
+// ---------- враги ----------
+step(240);
+check('враги заспавнились', game.enemies.aliveCount > 0, `alive=${game.enemies.aliveCount}`);
+const enemy = game.enemies.enemies[0];
+game.player.pos.set(enemy.pos.x, 0, enemy.pos.z + 5);
+game.player.yaw = 0;
+game.player.pitch = Math.atan2(enemy.def.centerY - (game.player.pos.y + 1.62), 5);
+game.player.applyToCamera();
+game.camera.updateMatrixWorld(true);
+const hpBefore = enemy.hp;
+game.score = 500;
+game.resolveShot(0);
+step(2);
+check('выстрел наносит урон врагу', enemy.hp < hpBefore || !enemy.alive, `${hpBefore} -> ${enemy.hp}`);
+
+// ---------- пауза ----------
+$('hudPause').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(2);
+check('пауза открывает экран', game.state === 'paused' && !$('pause').classList.contains('is-hidden'));
+check('панель настроек переехала в паузу', $('pauseSettingsHost').contains($('settingsPanel')));
+$('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(2);
+check('продолжение возвращает в игру', game.state === 'playing');
+
+// ---------- гироскоп ----------
+const yawBefore = game.player.yaw;
+const okGyro = await game.gyro.enable();
+check('гироскоп включается', okGyro === true);
+const sendOrientation = (alpha, beta, gamma) => {
+  const event = new window.Event('deviceorientation');
+  Object.assign(event, { alpha, beta, gamma });
+  window.dispatchEvent(event);
+};
+sendOrientation(0, 90, 0);
+step(1);
+sendOrientation(12, 92, 0);
+step(1);
+check('гироскоп получает данные', game.gyro.hasData === true);
+check('гироскоп двигает прицел', Math.abs(game.player.yaw - yawBefore) > 0.02, `dyaw=${(game.player.yaw - yawBefore).toFixed(3)}`);
+const pitchBefore = game.player.pitch;
+sendOrientation(12, 100, 0);
+step(1);
+check('гироскоп двигает по вертикали', Math.abs(game.player.pitch - pitchBefore) > 0.005, `dpitch=${(game.player.pitch - pitchBefore).toFixed(3)}`);
+game.gyro.disable();
+
+// ---------- прицел: стиль и цвет ----------
+$('crossStyle').value = 'ring';
+$('crossStyle').dispatchEvent(new window.Event('change', { bubbles: true }));
+check('стиль прицела применился', $('crosshair').dataset.style === 'ring', $('crosshair').dataset.style);
+const swatch = $('crossSwatches').querySelectorAll('.swatch')[2];
+swatch.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+check(
+  'цвет прицела применился',
+  $('crosshair').style.getPropertyValue('--ch-color').trim() === swatch.dataset.color,
+  $('crosshair').style.getPropertyValue('--ch-color').trim(),
+);
+$('crossSize').value = '140';
+$('crossSize').dispatchEvent(new window.Event('input', { bubbles: true }));
+check('размер прицела применился', $('crosshair').style.getPropertyValue('--ch-scale').trim() === '1.4', $('crosshair').style.getPropertyValue('--ch-scale').trim());
+check('настройки прицела сохраняются', JSON.parse(window.localStorage.getItem('gryaz-arena-settings-v3')).crosshair.style === 'ring');
+
+// ---------- прицеливание на кнопке «огонь» ----------
+const yawFire = game.player.yaw;
+$('fireBtn').dispatchEvent(pointer('pointerdown', { x: 900, y: 600 }));
+check('кнопка огня включает стрельбу', game.input.firing === true);
+$('fireBtn').dispatchEvent(pointer('pointermove', { x: 960, y: 600 }));
+check('свайп по кнопке огня копит поворот', Math.abs(game.input.look.x) > 10, `look.x=${game.input.look.x.toFixed(1)}`);
+step(2);
+check('прицел повернулся от кнопки огня', Math.abs(game.player.yaw - yawFire) > 0.01, `dyaw=${(game.player.yaw - yawFire).toFixed(3)}`);
+$('fireBtn').dispatchEvent(pointer('pointerup', { x: 960, y: 600 }));
+check('кнопка огня отпущена', game.input.firing === false);
+
+// ---------- раскладка кнопок ----------
+check('раскладка применена к кнопкам', $('fireBtn').style.getPropertyValue('--x') !== '', $('fireBtn').style.getPropertyValue('--x'));
+$('hudPause').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+$('layoutBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('редактор раскладки открылся', !$('layoutEditor').classList.contains('is-hidden') && $('touch').classList.contains('editing'));
+const posBefore = { x: 0, y: 0 };
+posBefore.x = parseFloat($('fireBtn').style.getPropertyValue('--x'));
+$('fireBtn').dispatchEvent(pointer('pointerdown', { x: 1000, y: 500 }));
+$('fireBtn').dispatchEvent(pointer('pointermove', { x: 900, y: 400 }));
+check(
+  'кнопка перетаскивается',
+  parseFloat($('fireBtn').style.getPropertyValue('--x')) < posBefore.x,
+  `${posBefore.x.toFixed(1)}% -> ${$('fireBtn').style.getPropertyValue('--x')}`,
+);
+$('fireBtn').dispatchEvent(pointer('pointerup', { x: 900, y: 400 }));
+$('layoutDone').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('редактор закрылся и вернул паузу', $('layoutEditor').classList.contains('is-hidden') && !$('pause').classList.contains('is-hidden'));
+check(
+  'новая раскладка сохранилась',
+  JSON.parse(window.localStorage.getItem('gryaz-arena-settings-v3')).layout.fire.x < posBefore.x,
+);
+$('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+
+// ---------- смерть, рекорд, рестарт, меню ----------
+game.player.damage(999);
+step(3);
+check('экран «вы уничтожены»', game.state === 'over' && !$('over').classList.contains('is-hidden'));
+check('рекорд сохранён', window.localStorage.getItem('gryaz-arena-best-v1') !== null);
+$('againBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(3);
+check('рестарт запускает новую игру', game.state === 'playing' && game.wave === 1, `state=${game.state} wave=${game.wave}`);
+$('hudPause').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+$('menuBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(2);
+check('выход в меню', game.state === 'menu' && !$('menu').classList.contains('is-hidden'));
+
+console.log(results.join('\n'));
+const failed = results.filter((r) => r.startsWith('FAIL'));
+console.log(`\nитого: ${results.length - failed.length}/${results.length} проверок пройдено`);
+if (errors.length) {
+  console.log('\nconsole.error за время теста:');
+  for (const err of errors.slice(0, 10)) console.log('  -', String(err).slice(0, 300));
+}

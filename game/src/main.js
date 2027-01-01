@@ -9,6 +9,8 @@ import { Sfx } from './audio.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Pickups } from './pickups.js';
+import { Gyro } from './gyro.js';
+import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
 
 const QUALITY = {
   high: { pixelRatio: 2, shadows: true },
@@ -21,6 +23,12 @@ class Game {
 
     this.ui = new UI();
     this.audio = new Sfx();
+    this.gyro = new Gyro();
+    this.gyro.setStrength(settings.gyro.strength);
+    this.gyroCheckTimer = 0;
+    this.editorBackState = 'menu';
+    this.editorHudWasVisible = false;
+    this.layoutEditor = new LayoutEditor({ onClose: () => this.onLayoutClosed() });
     this.state = 'menu';
     this.time = 0;
     this.lastTime = 0;
@@ -36,8 +44,7 @@ class Game {
     this.crosshairTick = 0;
 
     this.ui.setBest(this.best);
-    this.ui.setSensitivity(this.sensitivity);
-    this.ui.setQuality(settings.quality);
+    this.ui.syncSettingsUI();
 
     this.canvas = document.getElementById('game');
     this.initRenderer();
@@ -55,6 +62,7 @@ class Game {
     this.ui.showScreen('menu');
     this.ui.setHudVisible(false);
     this.ui.setTouchVisible(false);
+    applyTouchLayout();
 
     // камера на «смотровой» позиции для меню
     this.player.applyToCamera();
@@ -152,6 +160,32 @@ class Game {
       saveSettings();
     };
     this.ui.onQuality = (value) => this.applyQuality(value);
+
+    this.ui.onGyroToggle = (enabled) => this.toggleGyro(enabled);
+    this.ui.onGyroStrength = (value) => {
+      settings.gyro.strength = value;
+      this.gyro.setStrength(value);
+      saveSettings();
+    };
+    this.ui.onGyroRecenter = () => {
+      if (!settings.gyro.enabled) {
+        this.ui.toast('Сначала включите гироскоп', 1.6);
+        return;
+      }
+      this.gyro.recenter();
+      this.ui.toast('Прицел отцентрован', 1.2);
+    };
+    this.ui.onCrosshairChange = (patch) => {
+      Object.assign(settings.crosshair, patch);
+      saveSettings();
+      this.ui.applyCrosshair();
+    };
+    this.ui.onButtonsScale = (scale) => {
+      settings.layout.scale = scale;
+      applyTouchLayout();
+      saveSettings();
+    };
+    this.ui.onLayoutOpen = () => this.openLayoutEditor();
   }
 
   applyQuality(value) {
@@ -180,6 +214,7 @@ class Game {
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio));
     this.renderer.setSize(w, h, false);
+    applyTouchLayout();
     this.canvas.style.width = '100%';
     this.canvas.style.height = '100%';
   }
@@ -208,11 +243,26 @@ class Game {
     this.effects.update(dt);
     this.ui.update(dt);
     this.input.endFrame();
+
+    if (this.gyroCheckTimer > 0) {
+      this.gyroCheckTimer -= dt;
+      if (this.gyroCheckTimer <= 0) {
+        this.gyroCheckTimer = 0;
+        if (this.gyro.enabled && !this.gyro.hasData) {
+          this.gyro.disable();
+          settings.gyro.enabled = false;
+          saveSettings();
+          this.ui.setGyroToggle(false);
+          this.ui.toast('Гироскоп не отвечает на этом устройстве', 2.2);
+        }
+      }
+    }
   }
 
   updatePlaying(dt) {
     const look = this.input.look;
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
+    this.gyro.consume(this.player);
 
     this.player.update(dt, this.input, this.world.colliders, this.world.half, this.audio);
     this.player.applyToCamera();
@@ -419,6 +469,8 @@ class Game {
     this.syncHUD();
 
     if (!this.input.isTouch) this.input.requestLock();
+    if (settings.gyro.enabled) this.gyro.recenter();
+    applyTouchLayout();
     this.startNextWave();
   }
 
@@ -440,11 +492,68 @@ class Game {
     this.input.setEnabled(true);
     this.audio.startAmbient();
     if (!this.input.isTouch) this.input.requestLock();
+    this.gyro.recenter();
   }
 
   togglePause() {
     if (this.state === 'playing') this.pause();
     else if (this.state === 'paused') this.resume();
+  }
+
+  async toggleGyro(enabled) {
+    if (!enabled) {
+      this.gyro.disable();
+      settings.gyro.enabled = false;
+      this.gyroCheckTimer = 0;
+      saveSettings();
+      this.ui.setGyroToggle(false);
+      return;
+    }
+
+    if (!this.gyro.supported) {
+      this.ui.toast('На этом устройстве нет гироскопа', 2.2);
+      this.ui.setGyroToggle(false);
+      return;
+    }
+
+    const ok = await this.gyro.enable();
+    if (!ok) {
+      this.ui.toast('Доступ к гироскопу не выдан', 2.2);
+      this.ui.setGyroToggle(false);
+      return;
+    }
+
+    this.gyro.setStrength(settings.gyro.strength);
+    settings.gyro.enabled = true;
+    saveSettings();
+    this.ui.setGyroToggle(true);
+    this.ui.toast('Гироскоп включён: наклоняйте телефон', 2.2);
+    this.gyroCheckTimer = 2.5;
+  }
+
+  openLayoutEditor() {
+    if (this.layoutEditor.isOpen) return;
+    this.editorBackState = this.state === 'paused' ? 'paused' : 'menu';
+    this.editorHudWasVisible = this.ui.hud ? !this.ui.hud.classList.contains('is-hidden') : false;
+    this.ui.showScreen(null);
+    this.ui.setHudVisible(false);
+    this.ui.setTouchVisible(true);
+    this.layoutEditor.open();
+  }
+
+  onLayoutClosed() {
+    applyTouchLayout();
+    saveSettings();
+    if (this.editorBackState === 'paused') {
+      this.ui.showScreen('pause');
+      this.ui.setTouchVisible(false);
+      this.ui.setHudVisible(this.editorHudWasVisible);
+    } else {
+      this.ui.showScreen('menu');
+      this.ui.setTouchVisible(false);
+      this.ui.setHudVisible(false);
+    }
+    this.gyro.recenter();
   }
 
   gameOver() {

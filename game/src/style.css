@@ -83,18 +83,20 @@ canvas#game {
 /* прицел */
 .crosshair {
   --gap: 6px;
+  --ch-color: #9ffcff;
+  --ch-scale: 1;
   position: absolute;
   left: 50%;
   top: 50%;
   width: 0;
   height: 0;
-  --size: clamp(7px, 1.1vmin, 13px);
-  --thick: 2px;
+  --size: calc(clamp(7px, 1.1vmin, 13px) * var(--ch-scale));
+  --thick: calc(2px * var(--ch-scale));
 }
 .crosshair .ch {
   position: absolute;
-  background: rgba(230, 250, 255, 0.92);
-  box-shadow: 0 0 6px rgba(53, 240, 255, 0.85);
+  background: var(--ch-color);
+  box-shadow: 0 0 6px var(--ch-color);
   border-radius: 1px;
 }
 .crosshair .ch-top,
@@ -123,12 +125,43 @@ canvas#game {
 }
 .crosshair .ch-dot {
   position: absolute;
-  width: 3px;
-  height: 3px;
+  width: calc(3px * var(--ch-scale));
+  height: calc(3px * var(--ch-scale));
   border-radius: 50%;
-  background: #fff;
+  background: var(--ch-color);
   transform: translate(-50%, -50%);
-  box-shadow: 0 0 8px var(--neon);
+  box-shadow: 0 0 8px var(--ch-color);
+}
+.crosshair .ch-ring {
+  position: absolute;
+  width: calc(26px * var(--ch-scale));
+  height: calc(26px * var(--ch-scale));
+  border: calc(2px * var(--ch-scale)) solid var(--ch-color);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 10px var(--ch-color);
+  opacity: 0.8;
+  display: none;
+}
+/* варианты прицела */
+.crosshair[data-style='cross'] .ch-dot {
+  display: none;
+}
+.crosshair[data-style='dot'] .ch {
+  display: none;
+}
+.crosshair[data-style='dot'] .ch-dot {
+  width: calc(5px * var(--ch-scale));
+  height: calc(5px * var(--ch-scale));
+}
+.crosshair[data-style='ring'] .ch {
+  display: none;
+}
+.crosshair[data-style='ring'] .ch-ring {
+  display: block;
+}
+.crosshair[data-style='crossdot'] .ch {
+  display: block;
 }
 .crosshair.hit .ch {
   background: var(--neon-2);
@@ -478,6 +511,11 @@ canvas#game {
 .touch-btn {
   pointer-events: auto;
   position: absolute;
+  left: var(--x, 86%);
+  top: var(--y, 80%);
+  width: var(--size, 92px);
+  height: var(--size, 92px);
+  transform: translate(-50%, -50%);
   border: none;
   color: #06121a;
   font-family: var(--font);
@@ -485,25 +523,22 @@ canvas#game {
   letter-spacing: 0.1em;
   cursor: pointer;
   touch-action: none;
+  user-select: none;
+  transition: transform 0.08s ease;
 }
 .touch-btn.fire {
-  right: calc(22px + env(safe-area-inset-right));
-  bottom: calc(24px + env(safe-area-inset-bottom));
-  width: clamp(76px, 15vmin, 116px);
-  height: clamp(76px, 15vmin, 116px);
   border-radius: 50%;
   font-size: clamp(11px, 1.9vmin, 15px);
   background: radial-gradient(circle at 35% 30%, #ff6a9c, #ff2f7d 60%, #b9104c);
   box-shadow: 0 0 26px rgba(255, 47, 125, 0.55), inset 0 -4px 10px rgba(0, 0, 0, 0.35);
   color: #fff;
+  z-index: 2;
 }
 .touch-btn.fire:active {
-  transform: scale(0.95);
+  transform: translate(-50%, -50%) scale(0.94);
   box-shadow: 0 0 40px rgba(255, 47, 125, 0.85);
 }
 .touch-btn.small {
-  width: clamp(48px, 9vmin, 66px);
-  height: clamp(48px, 9vmin, 66px);
   border-radius: 50%;
   font-size: clamp(14px, 2.4vmin, 20px);
   background: rgba(16, 20, 34, 0.72);
@@ -511,13 +546,46 @@ canvas#game {
   color: var(--neon);
   box-shadow: 0 0 16px rgba(53, 240, 255, 0.28);
 }
+.touch-btn.small:active {
+  transform: translate(-50%, -50%) scale(0.92);
+}
+/* позиции по умолчанию (пока JS не применил сохранённую раскладку) */
 .touch-btn.jump {
-  right: calc(38px + env(safe-area-inset-right));
-  bottom: calc(150px + env(safe-area-inset-bottom));
+  --x: 89%;
+  --y: 54%;
+  --size: 58px;
 }
 .touch-btn.reload {
-  right: calc(132px + env(safe-area-inset-right));
-  bottom: calc(58px + env(safe-area-inset-bottom));
+  --x: 68%;
+  --y: 85%;
+  --size: 58px;
+}
+
+/* режим редактирования раскладки */
+.touch.editing {
+  z-index: 25;
+}
+.touch.editing .touch-btn {
+  outline: 2px dashed rgba(53, 240, 255, 0.85);
+  outline-offset: 3px;
+  animation: editPulse 1.6s ease-in-out infinite;
+}
+.touch.editing .touch-btn.dragging {
+  outline-color: var(--neon-2);
+  box-shadow: 0 0 34px rgba(255, 47, 125, 0.8);
+}
+.touch.editing .stick-zone,
+.touch.editing .look-zone {
+  pointer-events: none;
+}
+@keyframes editPulse {
+  0%,
+  100% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 /* ================= ЭКРАНЫ ================= */
@@ -775,5 +843,268 @@ kbd {
   }
   .screen-inner {
     gap: 6px;
+  }
+}
+
+/* ================= НАСТРОЙКИ ================= */
+.settings-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+  text-align: left;
+}
+.settings-group {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.settings-group > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.55em 0.85em;
+  font-size: clamp(10px, 1.6vmin, 13px);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-group > summary::after {
+  content: '▾';
+  color: var(--muted);
+  transition: transform 0.2s;
+}
+.settings-group[open] > summary::after {
+  transform: rotate(180deg);
+}
+.settings-group > *:not(summary) {
+  padding-left: 0.85em;
+  padding-right: 0.85em;
+}
+.settings-group > *:last-child {
+  padding-bottom: 0.7em;
+}
+.settings .row,
+.settings-group .row {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding-top: 0.35em;
+  font-size: clamp(10px, 1.6vmin, 14px);
+  color: var(--muted);
+}
+.settings-group .row > span:first-child {
+  flex: 1 1 auto;
+}
+.settings-group .row b {
+  color: var(--text);
+  font-family: var(--mono);
+  min-width: 2.6em;
+  text-align: right;
+}
+.settings-group .row.actions {
+  justify-content: flex-start;
+  padding-top: 0.5em;
+}
+.settings-group input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 60px;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+}
+.settings-group input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--neon);
+  box-shadow: 0 0 12px var(--neon);
+  cursor: pointer;
+}
+.settings-group input[type='range']::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 50%;
+  background: var(--neon);
+}
+.settings-group select {
+  flex: 0 0 auto;
+  min-width: 8.5em;
+  background: rgba(10, 12, 22, 0.9);
+  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  padding: 0.3em 0.5em;
+  font-family: var(--font);
+  font-size: 1em;
+}
+.btn.tiny {
+  padding: 0.5em 1.2em;
+  font-size: clamp(9px, 1.4vmin, 12px);
+  letter-spacing: 0.1em;
+}
+
+/* переключатель */
+.switch {
+  position: relative;
+  display: inline-flex;
+  width: 46px;
+  height: 24px;
+  flex: 0 0 auto;
+}
+.switch input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 2;
+}
+.switch i {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transition: background 0.2s;
+}
+.switch i::after {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  left: 2px;
+  top: 2px;
+  border-radius: 50%;
+  background: #cfd8e8;
+  transition: transform 0.18s ease, background 0.18s;
+}
+.switch input:checked + i {
+  background: rgba(53, 240, 255, 0.35);
+  border-color: rgba(53, 240, 255, 0.8);
+}
+.switch input:checked + i::after {
+  transform: translateX(22px);
+  background: var(--neon);
+  box-shadow: 0 0 12px var(--neon);
+}
+
+/* цветовые свотчи */
+.swatches {
+  display: flex;
+  gap: 0.45em;
+  flex: 0 0 auto;
+}
+.swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--sw);
+  box-shadow: 0 0 10px var(--sw);
+  cursor: pointer;
+  padding: 0;
+}
+.swatch.active {
+  border-color: #fff;
+  transform: scale(1.12);
+}
+
+/* ================= РЕДАКТОР РАСКЛАДКИ ================= */
+.layout-editor {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+}
+.edit-backdrop {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+      0deg,
+      rgba(53, 240, 255, 0.06) 0,
+      rgba(53, 240, 255, 0.06) 1px,
+      transparent 1px,
+      transparent 10%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(53, 240, 255, 0.06) 0,
+      rgba(53, 240, 255, 0.06) 1px,
+      transparent 1px,
+      transparent 10%
+    ),
+    rgba(4, 5, 10, 0.62);
+}
+.edit-hint {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.4vmin, 16px);
+  padding: 0.5em 0.9em;
+  border-radius: 999px;
+  background: rgba(10, 12, 22, 0.82);
+  border: 1px solid rgba(53, 240, 255, 0.3);
+  backdrop-filter: blur(8px);
+  max-width: calc(100% - 16px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.edit-title {
+  font-size: clamp(10px, 1.7vmin, 14px);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--neon);
+}
+.edit-sub {
+  font-size: clamp(9px, 1.4vmin, 12px);
+  color: var(--muted);
+}
+.edit-size {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: clamp(9px, 1.4vmin, 12px);
+  color: var(--muted);
+}
+.edit-size input[type='range'] {
+  width: clamp(70px, 14vmin, 130px);
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.edit-size input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--neon);
+}
+.edit-size b {
+  color: var(--text);
+  font-family: var(--mono);
+  min-width: 3em;
+  text-align: right;
+}
+@media (max-height: 460px) {
+  .edit-sub {
+    display: none;
   }
 }

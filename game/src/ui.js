@@ -1,6 +1,8 @@
+import { settings } from './config.js';
+
 const $ = (id) => document.getElementById(id);
 
-/** Всё общение с DOM: HUD, тосты, экраны, настройки. */
+/** Всё общение с DOM: HUD, тосты, экраны, настройки, прицел. */
 export class UI {
   constructor() {
     this.hud = $('hud');
@@ -36,52 +38,149 @@ export class UI {
 
     this.touch = $('touch');
 
+    // настройки
+    this.settingsPanel = $('settingsPanel');
+    this.pauseSettingsHost = $('pauseSettingsHost');
+    this.panelHome = this.settingsPanel
+      ? { parent: this.settingsPanel.parentNode, next: this.settingsPanel.nextSibling }
+      : null;
+    this.sensInput = $('sensInput');
+    this.sensValue = $('sensValue');
+    this.qualitySelect = $('qualitySelect');
+    this.gyroToggle = $('gyroToggle');
+    this.gyroStrength = $('gyroStrength');
+    this.gyroStrengthValue = $('gyroStrengthValue');
+    this.gyroRecenterBtn = $('gyroRecenter');
+    this.crossStyle = $('crossStyle');
+    this.crossSize = $('crossSize');
+    this.crossSizeValue = $('crossSizeValue');
+    this.crossSwatches = $('crossSwatches');
+    this.swatches = this.crossSwatches ? Array.from(this.crossSwatches.querySelectorAll('.swatch')) : [];
+    this.buttonsScale = $('buttonsScale');
+    this.buttonsScaleValue = $('buttonsScaleValue');
+    this.layoutBtn = $('layoutBtn');
+
+    this.onSensitivity = null;
+    this.onQuality = null;
+    this.onGyroToggle = null;
+    this.onGyroStrength = null;
+    this.onGyroRecenter = null;
+    this.onCrosshairChange = null;
+    this.onButtonsScale = null;
+    this.onLayoutOpen = null;
+
     this.hitTimer = 0;
     this.flashValue = 0;
     this.toastTimer = 0;
     this.lastGap = -1;
 
-    this.sensInput = $('sensInput');
-    this.sensInput2 = $('sensInput2');
-    this.sensValue = $('sensValue');
-    this.sensValue2 = $('sensValue2');
-    this.qualitySelect = $('qualitySelect');
-    this.onSensitivity = null;
-    this.onQuality = null;
-
     this.bindSettings();
+    this.applyCrosshair();
   }
 
-  bindSettings() {
-    const apply = (raw) => {
-      const value = parseFloat(raw) / 100;
-      if (this.onSensitivity) this.onSensitivity(value);
-      const text = value.toFixed(2);
-      if (this.sensValue) this.sensValue.textContent = text;
-      if (this.sensValue2) this.sensValue2.textContent = text;
-      if (this.sensInput) this.sensInput.value = String(Math.round(value * 100));
-      if (this.sensInput2) this.sensInput2.value = String(Math.round(value * 100));
-    };
+  // ---------------- настройки ----------------
 
-    if (this.sensInput) this.sensInput.addEventListener('input', (e) => apply(e.target.value));
-    if (this.sensInput2) this.sensInput2.addEventListener('input', (e) => apply(e.target.value));
+  bindSettings() {
+    if (this.sensInput) {
+      this.sensInput.addEventListener('input', (e) => {
+        const value = (Number(e.target.value) || 100) / 100;
+        if (this.sensValue) this.sensValue.textContent = value.toFixed(2);
+        if (this.onSensitivity) this.onSensitivity(value);
+      });
+    }
+
     if (this.qualitySelect) {
       this.qualitySelect.addEventListener('change', (e) => {
         if (this.onQuality) this.onQuality(e.target.value);
       });
     }
+
+    if (this.gyroToggle) {
+      this.gyroToggle.addEventListener('change', (e) => {
+        if (this.onGyroToggle) this.onGyroToggle(!!e.target.checked);
+      });
+    }
+
+    if (this.gyroStrength) {
+      this.gyroStrength.addEventListener('input', (e) => {
+        const value = (Number(e.target.value) || 100) / 100;
+        if (this.gyroStrengthValue) this.gyroStrengthValue.textContent = value.toFixed(2);
+        if (this.onGyroStrength) this.onGyroStrength(value);
+      });
+    }
+
+    if (this.gyroRecenterBtn) {
+      this.gyroRecenterBtn.addEventListener('click', () => {
+        if (this.onGyroRecenter) this.onGyroRecenter();
+      });
+    }
+
+    if (this.crossStyle) {
+      this.crossStyle.addEventListener('change', (e) => {
+        if (this.onCrosshairChange) this.onCrosshairChange({ style: e.target.value });
+      });
+    }
+
+    if (this.crossSize) {
+      this.crossSize.addEventListener('input', (e) => {
+        const percent = Number(e.target.value) || 100;
+        if (this.crossSizeValue) this.crossSizeValue.textContent = `${percent}%`;
+        if (this.onCrosshairChange) this.onCrosshairChange({ size: percent / 100 });
+      });
+    }
+
+    for (const swatch of this.swatches) {
+      swatch.addEventListener('click', () => {
+        if (this.onCrosshairChange) this.onCrosshairChange({ color: swatch.dataset.color });
+      });
+    }
+
+    if (this.buttonsScale) {
+      this.buttonsScale.addEventListener('input', (e) => {
+        const percent = Number(e.target.value) || 100;
+        if (this.buttonsScaleValue) this.buttonsScaleValue.textContent = `${percent}%`;
+        if (this.onButtonsScale) this.onButtonsScale(percent / 100);
+      });
+    }
+
+    if (this.layoutBtn) {
+      this.layoutBtn.addEventListener('click', () => {
+        if (this.onLayoutOpen) this.onLayoutOpen();
+      });
+    }
   }
 
-  setSensitivity(value) {
-    const text = value.toFixed(2);
-    if (this.sensValue) this.sensValue.textContent = text;
-    if (this.sensValue2) this.sensValue2.textContent = text;
-    if (this.sensInput) this.sensInput.value = String(Math.round(value * 100));
-    if (this.sensInput2) this.sensInput2.value = String(Math.round(value * 100));
+  /** Подтягивает значения контролов из settings. */
+  syncSettingsUI() {
+    const cfg = settings;
+    if (this.sensInput) this.sensInput.value = String(Math.round(cfg.sensitivity * 100));
+    if (this.sensValue) this.sensValue.textContent = cfg.sensitivity.toFixed(2);
+    if (this.qualitySelect) this.qualitySelect.value = cfg.quality;
+    if (this.gyroToggle) this.gyroToggle.checked = !!cfg.gyro.enabled;
+    if (this.gyroStrength) this.gyroStrength.value = String(Math.round(cfg.gyro.strength * 100));
+    if (this.gyroStrengthValue) this.gyroStrengthValue.textContent = cfg.gyro.strength.toFixed(2);
+    if (this.crossStyle) this.crossStyle.value = cfg.crosshair.style;
+    if (this.crossSize) this.crossSize.value = String(Math.round(cfg.crosshair.size * 100));
+    if (this.crossSizeValue) this.crossSizeValue.textContent = `${Math.round(cfg.crosshair.size * 100)}%`;
+    if (this.buttonsScale) this.buttonsScale.value = String(Math.round(cfg.layout.scale * 100));
+    if (this.buttonsScaleValue) this.buttonsScaleValue.textContent = `${Math.round(cfg.layout.scale * 100)}%`;
+    this.applyCrosshair();
   }
 
-  setQuality(value) {
-    if (this.qualitySelect) this.qualitySelect.value = value;
+  applyCrosshair() {
+    if (!this.crosshair) return;
+    const cfg = settings.crosshair;
+    this.crosshair.dataset.style = cfg.style;
+    this.crosshair.style.setProperty('--ch-color', cfg.color);
+    this.crosshair.style.setProperty('--ch-scale', String(cfg.size));
+    for (const swatch of this.swatches) {
+      const same = String(swatch.dataset.color).toLowerCase() === String(cfg.color).toLowerCase();
+      swatch.classList.toggle('active', same);
+    }
+  }
+
+  setGyroToggle(value) {
+    if (this.gyroToggle) this.gyroToggle.checked = !!value;
   }
 
   setBest(value) {
@@ -89,11 +188,23 @@ export class UI {
     if (this.bestValue2) this.bestValue2.textContent = String(value);
   }
 
+  // ---------------- экраны ----------------
+
   showScreen(name) {
     const map = { menu: this.menu, pause: this.pause, over: this.over };
     for (const key of Object.keys(map)) {
       if (!map[key]) continue;
       map[key].classList.toggle('is-hidden', key !== name);
+    }
+
+    // панель настроек переезжает в тот экран, который сейчас открыт
+    if (this.settingsPanel) {
+      if (name === 'pause' && this.pauseSettingsHost) {
+        this.pauseSettingsHost.appendChild(this.settingsPanel);
+      } else if (this.panelHome && this.panelHome.parent) {
+        this.panelHome.parent.insertBefore(this.settingsPanel, this.panelHome.next);
+      }
+      if (name) this.syncSettingsUI();
     }
   }
 
@@ -110,6 +221,8 @@ export class UI {
     this.loader.classList.add('hide');
     setTimeout(() => this.loader && this.loader.remove(), 400);
   }
+
+  // ---------------- HUD ----------------
 
   updateHUD(state) {
     if (this.waveValue) this.waveValue.textContent = String(state.wave);
@@ -132,13 +245,11 @@ export class UI {
     if (this.reloadHint) this.reloadHint.classList.toggle('is-hidden', !state.showReloadHint);
 
     if (this.waveProgress) {
-      const total = Math.max(1, state.waveTotal);
-      const done = Math.min(1, state.waveClearedFraction);
+      const done = Math.min(1, Math.max(0, state.waveClearedFraction));
       this.waveProgress.style.width = `${done * 100}%`;
-      void total;
     }
 
-    const gap = 5 + state.spread * 320 + state.speedRatio * 4;
+    const gap = (5 + state.spread * 320) * settings.crosshair.size + state.speedRatio * 4;
     if (Math.abs(gap - this.lastGap) > 0.4) {
       this.lastGap = gap;
       if (this.crosshair) this.crosshair.style.setProperty('--gap', `${gap.toFixed(1)}px`);
@@ -193,9 +304,7 @@ export class UI {
   update(dt) {
     if (this.hitTimer > 0) {
       this.hitTimer -= dt;
-      if (this.hitTimer <= 0 && this.hitmarker) {
-        this.hitmarker.classList.remove('show');
-      }
+      if (this.hitTimer <= 0 && this.hitmarker) this.hitmarker.classList.remove('show');
     }
 
     if (this.flashValue > 0) {
