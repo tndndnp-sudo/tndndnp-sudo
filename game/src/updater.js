@@ -3,7 +3,8 @@
 // установщик). Если плагина нет (браузер / dev-режим) — просто открываем ссылку.
 
 export const REPO = 'tndndnp-sudo/tndndnp-sudo';
-export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=20`;
+// per_page=100 — в репозитории бывают и другие релизы, игровые не должны теряться
+export const RELEASES_API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 export const RELEASES_PAGE = `https://github.com/${REPO}/releases/latest`;
 
 /** '1.2.3' | 'v1.2.3' -> [1,2,3]; мусор -> [0,0,0] */
