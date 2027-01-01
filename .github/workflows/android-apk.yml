@@ -96,6 +96,17 @@ jobs:
           cp "$SRC" "out/gryaz-arena-${GITHUB_SHA::7}.apk"
           ls -lh out
 
+      - name: Verify APK signature
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner не найден — пропускаю проверку"
+            exit 0
+          fi
+          # подпись должна читаться постоянным ключом из resources/native/gryaz-debug.p12,
+          # иначе обновление из игры не встанет поверх установленной версии
+          "$APKSIGNER" verify --print-certs out/*.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
