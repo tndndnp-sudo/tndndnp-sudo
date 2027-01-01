@@ -560,6 +560,15 @@ canvas#game {
   --y: 85%;
   --size: 58px;
 }
+.touch-btn.switch {
+  --x: 70%;
+  --y: 62%;
+  --size: 58px;
+  font-size: clamp(16px, 2.6vmin, 22px);
+  border-color: rgba(176, 75, 255, 0.6);
+  color: #d9b6ff;
+  box-shadow: 0 0 16px rgba(176, 75, 255, 0.3);
+}
 
 /* режим редактирования раскладки */
 .touch.editing {
@@ -1107,4 +1116,92 @@ kbd {
   .edit-sub {
     display: none;
   }
+}
+
+/* ================= оружие, FPS, обновления ================= */
+
+.weapon-chip {
+  position: absolute;
+  right: clamp(10px, 3vmin, 28px);
+  bottom: calc(clamp(10px, 3vmin, 28px) + 7.4em);
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.25em 0.3em 0.25em 0.7em;
+  border-radius: 999px;
+  background: rgba(10, 14, 26, 0.6);
+  border: 1px solid rgba(53, 240, 255, 0.35);
+  font-size: clamp(10px, 1.7vmin, 15px);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: var(--neon);
+  text-shadow: 0 0 10px rgba(53, 240, 255, 0.5);
+  pointer-events: auto;
+}
+.weapon-chip.knife {
+  border-color: rgba(176, 75, 255, 0.55);
+  color: #d9b6ff;
+  text-shadow: 0 0 10px rgba(176, 75, 255, 0.6);
+}
+.weapon-swap {
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  border: 1px solid rgba(53, 240, 255, 0.45);
+  background: rgba(16, 20, 34, 0.85);
+  color: inherit;
+  font-size: 1em;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.weapon-swap:active {
+  transform: scale(0.9);
+}
+
+.fps-counter {
+  position: absolute;
+  top: clamp(8px, 2vmin, 18px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: clamp(10px, 1.6vmin, 14px);
+  color: rgba(159, 252, 255, 0.85);
+  letter-spacing: 0.08em;
+  pointer-events: none;
+}
+
+.update-status {
+  margin-top: 0.5em;
+  font-size: 0.92em;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.update-status.ok {
+  color: var(--hp);
+}
+.update-status.err {
+  color: var(--danger);
+}
+.update-progress {
+  margin-top: 0.5em;
+  height: 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+.update-progress i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--neon-3), var(--neon));
+  box-shadow: 0 0 10px var(--neon);
+  transition: width 0.2s linear;
+}
+.update-hint {
+  margin: 0.5em 0 0;
+  font-size: 0.82em;
+  line-height: 1.35;
+  color: rgba(124, 138, 165, 0.9);
 }

@@ -60,6 +60,20 @@ export class UI {
     this.buttonsScaleValue = $('buttonsScaleValue');
     this.layoutBtn = $('layoutBtn');
 
+    // оружие, fps, обновления
+    this.weaponChip = $('weaponChip');
+    this.weaponName = $('weaponName');
+    this.weaponSwapHud = $('weaponSwapHud');
+    this.fpsCounter = $('fpsCounter');
+    this.fpsToggle = $('fpsToggle');
+    this.autoQualityBtn = $('autoQualityBtn');
+    this.versionValue = $('versionValue');
+    this.checkUpdateBtn = $('checkUpdateBtn');
+    this.downloadUpdateBtn = $('downloadUpdateBtn');
+    this.updateStatus = $('updateStatus');
+    this.updateProgress = $('updateProgress');
+    this.updateProgressBar = $('updateProgressBar');
+
     this.onSensitivity = null;
     this.onQuality = null;
     this.onGyroToggle = null;
@@ -68,6 +82,11 @@ export class UI {
     this.onCrosshairChange = null;
     this.onButtonsScale = null;
     this.onLayoutOpen = null;
+    this.onWeaponSwap = null;
+    this.onFpsToggle = null;
+    this.onAutoQuality = null;
+    this.onCheckUpdate = null;
+    this.onDownloadUpdate = null;
 
     this.hitTimer = 0;
     this.flashValue = 0;
@@ -148,6 +167,86 @@ export class UI {
         if (this.onLayoutOpen) this.onLayoutOpen();
       });
     }
+
+    if (this.weaponSwapHud) {
+      this.weaponSwapHud.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (this.onWeaponSwap) this.onWeaponSwap();
+      });
+    }
+
+    if (this.fpsToggle) {
+      this.fpsToggle.addEventListener('change', (e) => {
+        if (this.onFpsToggle) this.onFpsToggle(!!e.target.checked);
+      });
+    }
+
+    if (this.autoQualityBtn) {
+      this.autoQualityBtn.addEventListener('click', () => {
+        if (this.onAutoQuality) this.onAutoQuality();
+      });
+    }
+
+    if (this.checkUpdateBtn) {
+      this.checkUpdateBtn.addEventListener('click', () => {
+        if (this.onCheckUpdate) this.onCheckUpdate();
+      });
+    }
+
+    if (this.downloadUpdateBtn) {
+      this.downloadUpdateBtn.addEventListener('click', () => {
+        if (this.onDownloadUpdate) this.onDownloadUpdate();
+      });
+    }
+  }
+
+  // ---------------- оружие / fps / обновления ----------------
+
+  setWeapon(name, isMelee) {
+    if (this.weaponName) this.weaponName.textContent = name;
+    if (this.weaponChip) this.weaponChip.classList.toggle('knife', !!isMelee);
+  }
+
+  setFpsVisible(visible) {
+    if (this.fpsCounter) this.fpsCounter.classList.toggle('is-hidden', !visible);
+    if (this.fpsToggle) this.fpsToggle.checked = !!visible;
+  }
+
+  setFps(value) {
+    if (this.fpsCounter) this.fpsCounter.textContent = `${Math.max(0, Math.round(value))} FPS`;
+  }
+
+  setVersion(version) {
+    if (this.versionValue) this.versionValue.textContent = `v${version}`;
+  }
+
+  /** Отрисовка состояния апдейтера (см. updater.js). */
+  setUpdateState(state) {
+    if (!state) return;
+    const { status, message, update, progress } = state;
+
+    if (this.updateStatus) {
+      this.updateStatus.textContent = message || '';
+      this.updateStatus.classList.toggle('ok', status === 'latest' || status === 'installing');
+      this.updateStatus.classList.toggle('err', status === 'error');
+    }
+
+    if (this.updateProgress) this.updateProgress.classList.toggle('is-hidden', status !== 'downloading');
+    if (this.updateProgressBar) {
+      this.updateProgressBar.style.width = `${Math.round(Math.max(0, Math.min(1, progress || 0)) * 100)}%`;
+    }
+
+    if (this.downloadUpdateBtn) {
+      const show = !!update && (status === 'available' || status === 'error' || status === 'external');
+      this.downloadUpdateBtn.classList.toggle('is-hidden', !show);
+      this.downloadUpdateBtn.textContent = update ? `СКАЧАТЬ v${update.version}` : 'СКАЧАТЬ';
+      this.downloadUpdateBtn.disabled = status === 'checking' || status === 'downloading';
+    }
+
+    if (this.checkUpdateBtn) {
+      this.checkUpdateBtn.disabled = status === 'checking' || status === 'downloading';
+      this.checkUpdateBtn.textContent = status === 'checking' ? 'ПРОВЕРЯЕМ…' : 'ПРОВЕРИТЬ';
+    }
   }
 
   /** Подтягивает значения контролов из settings. */
@@ -164,6 +263,7 @@ export class UI {
     if (this.crossSizeValue) this.crossSizeValue.textContent = `${Math.round(cfg.crosshair.size * 100)}%`;
     if (this.buttonsScale) this.buttonsScale.value = String(Math.round(cfg.layout.scale * 100));
     if (this.buttonsScaleValue) this.buttonsScaleValue.textContent = `${Math.round(cfg.layout.scale * 100)}%`;
+    if (this.fpsToggle) this.fpsToggle.checked = !!cfg.showFps;
     this.applyCrosshair();
   }
 
@@ -237,10 +337,11 @@ export class UI {
     if (this.armorBar) this.armorBar.style.width = `${armorFrac * 100}%`;
     if (this.armorValue) this.armorValue.textContent = String(Math.max(0, Math.round(state.armor)));
 
-    if (this.ammoValue) this.ammoValue.textContent = String(state.ammo);
-    if (this.ammoMax) this.ammoMax.textContent = `/ ${state.magSize}`;
-    if (this.ammoBar) this.ammoBar.style.width = `${(state.ammo / state.magSize) * 100}%`;
-    if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', state.ammo === 0);
+    const melee = !!state.weaponIsMelee;
+    if (this.ammoValue) this.ammoValue.textContent = melee ? '∞' : String(state.ammo);
+    if (this.ammoMax) this.ammoMax.textContent = melee ? '' : `/ ${state.magSize}`;
+    if (this.ammoBar) this.ammoBar.style.width = melee ? '100%' : `${(state.ammo / state.magSize) * 100}%`;
+    if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', !melee && state.ammo === 0);
 
     if (this.reloadHint) this.reloadHint.classList.toggle('is-hidden', !state.showReloadHint);
 

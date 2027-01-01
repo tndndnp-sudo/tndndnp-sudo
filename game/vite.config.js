@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite';
+import pkg from './package.json' with { type: 'json' };
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   // относительные пути нужны и для Capacitor (он отдаёт файлы из своего webview-сервера),
   // и для обычного статического хостинга в подпапке
   base: './',

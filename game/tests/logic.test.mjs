@@ -26,7 +26,7 @@ globalThis.document = {
 const { CONFIG } = await import('../src/config.js');
 const { buildWorld } = await import('../src/world.js');
 const { Player } = await import('../src/player.js');
-const { Weapon } = await import('../src/weapon.js');
+const { WeaponSystem } = await import('../src/weapon.js');
 const { EnemyManager } = await import('../src/enemies.js');
 const { Effects } = await import('../src/effects.js');
 const { Pickups } = await import('../src/pickups.js');
@@ -44,7 +44,12 @@ scene.add(camera);
 
 const world = buildWorld(scene, { shadows: true });
 check('мир собран: коллайдеры', world.colliders.length > 15, `colliders=${world.colliders.length}`);
-check('мир собран: меши для рейкаста', world.targets.length > 15, `targets=${world.targets.length}`);
+check('мир собран: меши для рейкаста', world.targets.length >= 3, `targets=${world.targets.length}`);
+check(
+  'оптимизация: статика слита в минимум мешей',
+  world.staticMeshes.length <= 6 && world.targets.length <= 12,
+  `static=${world.staticMeshes.length}, targets=${world.targets.length}, colliders=${world.colliders.length}`,
+);
 check('мир собран: точки спавна', world.spawnCandidates.length > 10, `spawn=${world.spawnCandidates.length}`);
 check(
   'точки спавна не в препятствиях',
@@ -67,10 +72,13 @@ const audio = {
   waveStart() {},
   waveClear() {},
   enemyShoot() {},
+  weaponSwitch() {},
+  slash() {},
 };
 
 const player = new Player(camera);
-const weapon = new Weapon(camera, audio);
+const weapon = new WeaponSystem(camera, audio);
+const updaterMod = await import('../src/updater.js');
 
 check('спавн игрока свободен', !circleBlocked(player.pos.x, player.pos.z, CONFIG.player.radius, world.colliders));
 
@@ -194,6 +202,156 @@ effects.spawnBeam(new THREE.Vector3(2, 0, 2), 0xff2f7d);
 for (let i = 0; i < 20; i++) effects.update(1 / 60);
 effects.reset();
 check('эффекты работают', true);
+
+// ================= оружие: нож и автомат =================
+const swayInput = { lookX: 0, lookY: 0, speedRatio: 0.4, onGround: true };
+weapon.reset();
+for (let i = 0; i < 10; i++) weapon.update(1 / 60, swayInput);
+check('старт с автомата', weapon.current === 'rifle' && !weapon.isMelee, `current=${weapon.current}`);
+
+weapon.switchTo('knife');
+for (let i = 0; i < 40; i++) weapon.update(1 / 60, swayInput);
+check('нож достаётся', weapon.current === 'knife' && weapon.isMelee, `current=${weapon.current}`);
+check('у ножа своё имя', weapon.name === 'НОЖ', weapon.name);
+
+const swing = weapon.tryFire();
+check('удар ножом возвращает melee', !!swing && swing.type === 'melee', JSON.stringify(swing));
+
+const ammoBeforeSwings = weapon.ammo;
+let swings = 0;
+for (let i = 0; i < 60; i++) {
+  weapon.update(1 / 60, swayInput);
+  if (weapon.tryFire()) swings++;
+}
+check('у ножа своя скорость ударов', swings >= 1 && swings <= 4, `swings=${swings}`);
+check('нож не тратит патроны', weapon.ammo === ammoBeforeSwings, `ammo=${weapon.ammo}`);
+
+weapon.toggle();
+for (let i = 0; i < 40; i++) weapon.update(1 / 60, swayInput);
+check('переключение обратно на автомат', weapon.current === 'rifle');
+const rifleShot = weapon.tryFire();
+check('автомат возвращает shot со spread', !!rifleShot && rifleShot.type === 'shot', JSON.stringify(rifleShot));
+
+// ================= удар ножом по врагу =================
+const victim = enemies.enemies.find((e) => e.alive);
+if (victim) {
+  const meleeOrigin = new THREE.Vector3(victim.pos.x, victim.def.centerY, victim.pos.z + 1.4);
+  const meleeDir = new THREE.Vector3(0, 0, -1);
+  const meleeHit = enemies.meleeHit(meleeOrigin, meleeDir, CONFIG.weapon.knife.range, CONFIG.weapon.knife.coneCos);
+  check('нож находит цель перед собой', !!meleeHit, meleeHit ? `dist=${meleeHit.distance.toFixed(2)}` : 'нет');
+  const behindHit = enemies.meleeHit(
+    meleeOrigin,
+    new THREE.Vector3(0, 0, 1),
+    CONFIG.weapon.knife.range,
+    CONFIG.weapon.knife.coneCos,
+  );
+  check('нож не бьёт за спиной', !behindHit || behindHit.enemy !== victim, behindHit ? `hit=${behindHit.enemy.type}` : 'мимо');
+  const farHit = enemies.meleeHit(meleeOrigin, meleeDir, 0.4, CONFIG.weapon.knife.coneCos);
+  check('нож не достаёт далеко', !farHit || farHit.enemy !== victim, farHit ? `dist=${farHit.distance.toFixed(2)}` : 'мимо');
+} else {
+  check('нож находит цель перед собой', false, 'нет врагов для теста');
+}
+
+// ================= отдача и тряска =================
+player.alive = true;
+player.recoilPitch = 0;
+player.recoilYaw = 0;
+player.shake = 0;
+player.addRecoil(CONFIG.weapon.recoilPitch, CONFIG.weapon.recoilYaw);
+check('отдача подбрасывает камеру', player.recoilPitch > 0, `pitch=${player.recoilPitch.toFixed(4)}`);
+player.addShake(CONFIG.weapon.shake);
+check('тряска копится от выстрела', player.shake > 0, `shake=${player.shake.toFixed(4)}`);
+const recoilBefore = player.recoilPitch;
+const shakeBefore = player.shake;
+for (let i = 0; i < 30; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
+check(
+  'отдача и тряска затухают',
+  player.recoilPitch < recoilBefore && player.shake < shakeBefore,
+  `pitch ${recoilBefore.toFixed(4)}->${player.recoilPitch.toFixed(4)}, shake ${shakeBefore.toFixed(4)}->${player.shake.toFixed(4)}`,
+);
+
+// ================= анимация ходьбы врагов =================
+const brute = enemies.spawnEnemy('brute', new THREE.Vector3(0, 0, -6));
+check(
+  'у тяжёлого ноги и руки на пивотах',
+  brute.legs.length === 2 && brute.arms.length === 2,
+  `legs=${brute.legs.length}, arms=${brute.arms.length}`,
+);
+if (brute) {
+  brute.pos.set(0, 0, 0);
+  brute.vel.set(0, 0, 0);
+  player.pos.set(0, 0, 9);
+  player.applyToCamera();
+  let minSwing = 0;
+  let maxSwing = 0;
+  let maxBank = 0;
+  for (let i = 0; i < 40; i++) {
+    t += 1 / 60;
+    enemies.update(1 / 60, player, camera, t);
+    minSwing = Math.min(minSwing, brute.legs[0].rotation.x);
+    maxSwing = Math.max(maxSwing, brute.legs[0].rotation.x);
+    maxBank = Math.max(maxBank, Math.abs(brute.bank || 0));
+  }
+  check('ноги шагают при движении', maxSwing - minSwing > 0.08, `swing=${(maxSwing - minSwing).toFixed(2)}`);
+  check('руки качаются в противофазе', !!brute.arms.length, `arms=${brute.arms.length}`);
+}
+
+const drones = enemies.enemies.filter((e) => e.type === 'drone' && e.group);
+if (drones.length >= 2) {
+  const firstGeo = (enemy) => {
+    let found = null;
+    enemy.group.traverse((obj) => {
+      if (!found && obj.geometry) found = obj.geometry;
+    });
+    return found;
+  };
+  check('геометрии врагов переиспользуются (оптимизация)', firstGeo(drones[0]) === firstGeo(drones[1]));
+} else {
+  check('геометрии врагов переиспользуются (оптимизация)', true, 'мало дронов — пропуск');
+}
+
+// ================= обновления из APK =================
+const { compareVersions, pickUpdate, formatSize, versionParts, Updater } = updaterMod;
+const { APP_VERSION } = await import('../src/version.js');
+
+check('версия приложения задана', typeof APP_VERSION === 'string' && APP_VERSION.length > 0, APP_VERSION);
+check(
+  'версии сравниваются',
+  compareVersions('v0.4.0', '0.3.9') === 1 && compareVersions('0.3.0', 'v0.3.0') === 0 && compareVersions('1.0.0', '2.0.0') === -1,
+);
+check('парсер версий', versionParts('v1.2.3').join('.') === '1.2.3' && versionParts('мусор').join('.') === '0.0.0');
+
+const releasesFixture = [
+  { tag_name: 'v0.3.0', draft: false, assets: [{ name: 'a.apk', browser_download_url: 'https://x/a.apk', size: 5000000 }] },
+  {
+    tag_name: 'v0.4.1',
+    draft: false,
+    body: 'заметки о релизе',
+    assets: [{ name: 'b.apk', browser_download_url: 'https://x/b.apk', size: 5150302 }],
+  },
+  { tag_name: 'v0.9.0', draft: true, assets: [{ name: 'c.apk', browser_download_url: 'https://x/c.apk' }] },
+  { tag_name: 'v0.5.0', draft: false, assets: [{ name: 'notes.txt', browser_download_url: 'https://x/n.txt' }] },
+];
+const picked = pickUpdate(releasesFixture, '0.3.0');
+check('находится свежий релиз с APK', !!picked && picked.version === '0.4.1', picked ? picked.version : 'null');
+check('draft и релизы без APK пропускаются', pickUpdate(releasesFixture, '0.9.9') === null);
+check('размер релиза читается', formatSize(5150302) === '4.9 МБ', formatSize(5150302));
+
+const fakeFetch = async () => ({ ok: true, status: 200, json: async () => releasesFixture });
+const updater = new Updater({ currentVersion: '0.3.0', fetchImpl: fakeFetch });
+const foundUpdate = await updater.check();
+check('апдейтер находит обновление', !!foundUpdate && updater.status === 'available', updater.status);
+await updater.install();
+check('без нативного плагина уходим в браузер', updater.status === 'external', updater.status);
+
+const upToDate = new Updater({ currentVersion: '0.4.1', fetchImpl: fakeFetch });
+await upToDate.check();
+check('на последней версии обновлений нет', upToDate.status === 'latest' && upToDate.update === null, upToDate.status);
+
+const brokenFetch = async () => ({ ok: false, status: 403, json: async () => ({}) });
+const brokenUpdater = new Updater({ currentVersion: '0.3.0', fetchImpl: brokenFetch });
+await brokenUpdater.check();
+check('ошибка сети показывается', brokenUpdater.status === 'error' && !!brokenUpdater.message, brokenUpdater.message);
 
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL'));

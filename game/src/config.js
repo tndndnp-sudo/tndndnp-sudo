@@ -35,6 +35,17 @@ export const CONFIG = {
     range: 140,
     recoilPitch: 0.0135, // подброс камеры за выстрел
     recoilYaw: 0.004,
+    shake: 0.055, // тряска камеры на выстрел
+    knife: {
+      damage: 62,
+      headshotMultiplier: 1.3,
+      fireInterval: 0.46,
+      range: 2.7,
+      coneCos: 0.5, // насколько широко бьёт замах
+      recoilPitch: 0.006,
+      recoilYaw: 0.003,
+      shake: 0.11,
+    },
   },
 
   waves: {
@@ -61,13 +72,15 @@ export const BEST_KEY = 'gryaz-arena-best-v1';
 export const DEFAULT_SETTINGS = {
   sensitivity: 1,
   quality: 'high',
-  gyro: { enabled: false, strength: 1 },
+  gyro: { enabled: false, strength: 1, invert: false },
   crosshair: { style: 'crossdot', color: '#9ffcff', size: 1 },
+  showFps: false,
   layout: {
     scale: 1,
     fire: { x: 86, y: 79 },
     jump: { x: 89, y: 54 },
     reload: { x: 68, y: 85 },
+    switch: { x: 70, y: 62 },
   },
 };
 
@@ -100,7 +113,7 @@ function clampAll() {
     settings.crosshair.color = DEFAULT_SETTINGS.crosshair.color;
   }
   settings.layout.scale = clamp(settings.layout.scale, 0.7, 1.5);
-  for (const key of ['fire', 'jump', 'reload']) {
+  for (const key of ['fire', 'jump', 'reload', 'switch']) {
     const pos = settings.layout[key] || (settings.layout[key] = clone(DEFAULT_SETTINGS.layout[key]));
     pos.x = clamp(Number(pos.x) || DEFAULT_SETTINGS.layout[key].x, 4, 96);
     pos.y = clamp(Number(pos.y) || DEFAULT_SETTINGS.layout[key].y, 4, 96);

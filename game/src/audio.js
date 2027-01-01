@@ -126,6 +126,16 @@ export class Sfx {
     this.noiseBurst({ peak: 0.12, attack: 0.001, decay: 0.03, freq: 2600, q: 3, type: 'highpass' });
   }
 
+  weaponSwitch() {
+    this.noiseBurst({ peak: 0.1, attack: 0.001, decay: 0.04, freq: 1750, q: 2.4 });
+    this.tone({ freq: 420, endFreq: 250, type: 'square', peak: 0.05, attack: 0.002, decay: 0.07 });
+  }
+
+  slash() {
+    this.noiseBurst({ peak: 0.2, attack: 0.002, decay: 0.13, freq: 1200, sweepTo: 3400, q: 1.4, type: 'bandpass' });
+    this.tone({ freq: 700, endFreq: 300, type: 'triangle', peak: 0.08, attack: 0.002, decay: 0.1 });
+  }
+
   reloadStart() {
     this.noiseBurst({ peak: 0.14, attack: 0.001, decay: 0.05, freq: 1500, q: 2 });
     this.tone({ freq: 300, endFreq: 180, type: 'square', peak: 0.07, attack: 0.002, decay: 0.08 });

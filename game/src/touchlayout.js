@@ -3,12 +3,13 @@ import { settings, saveSettings, resetLayout, DEFAULT_SETTINGS, clamp } from './
 // Раскладка тач-кнопок: позиции в процентах от экрана, размер — от vmin.
 // Всё хранится в settings.layout и применяется через CSS-переменные.
 
-export const LAYOUT_KEYS = ['fire', 'jump', 'reload'];
+export const LAYOUT_KEYS = ['fire', 'jump', 'reload', 'switch'];
 
 const ELEMENT_IDS = {
   fire: 'fireBtn',
   jump: 'jumpBtn',
   reload: 'reloadBtn',
+  switch: 'switchBtn',
 };
 
 export function computeButtonSizes() {
@@ -18,6 +19,7 @@ export function computeButtonSizes() {
     fire: Math.round(fire),
     jump: Math.round(fire * 0.62),
     reload: Math.round(fire * 0.62),
+    switch: Math.round(fire * 0.62),
   };
 }
 

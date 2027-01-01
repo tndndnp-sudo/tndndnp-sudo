@@ -142,6 +142,9 @@ check('HUD показан', !$('hud').classList.contains('is-hidden'));
 check('волна 1 в HUD', text('waveValue') === '1', text('waveValue'));
 check('патроны 30 в HUD', text('ammoValue') === '30', text('ammoValue'));
 
+// тест про интерфейс, а не про выживание: враги бегают, но не ранят игрока
+game.enemies.onPlayerDamage = null;
+
 // ---------- движение клавиатурой ----------
 const z0 = game.player.pos.z;
 window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyW' }));
@@ -165,6 +168,35 @@ check('перезарядка запустилась', game.weapon.reloading ===
 step(120);
 check('перезарядка завершилась', game.weapon.ammo === 30, `ammo=${game.weapon.ammo}`);
 
+// ---------- смена оружия: нож / автомат ----------
+check('в HUD по умолчанию автомат', text('weaponName') === 'АВТОМАТ', text('weaponName'));
+window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'KeyQ' }));
+step(2);
+window.dispatchEvent(new window.KeyboardEvent('keyup', { code: 'KeyQ' }));
+step(30);
+check('Q достаёт нож', game.weapon.current === 'knife', game.weapon.current);
+check('HUD переключился на нож', text('weaponName') === 'НОЖ', text('weaponName'));
+check('у ножа «∞» вместо патронов', text('ammoValue') === '∞', text('ammoValue'));
+check('у ножа нет подсказки перезарядки', $('reloadHint').classList.contains('is-hidden'));
+
+$('weaponSwapHud').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(30);
+check('кнопка ⇄ возвращает автомат', game.weapon.current === 'rifle', game.weapon.current);
+check('HUD снова автомат', text('weaponName') === 'АВТОМАТ', text('weaponName'));
+
+window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'Digit2' }));
+step(2);
+window.dispatchEvent(new window.KeyboardEvent('keyup', { code: 'Digit2' }));
+step(30);
+check('клавиша 2 достаёт нож', game.weapon.current === 'knife', game.weapon.current);
+
+// колесо мыши = смена оружия
+const wheelEvent = new window.Event('wheel', { bubbles: true, cancelable: true });
+wheelEvent.deltaY = 120;
+game.canvas.dispatchEvent(wheelEvent);
+step(30);
+check('колесо мыши меняет оружие', game.weapon.current === 'rifle', game.weapon.current);
+
 // ---------- враги ----------
 step(240);
 check('враги заспавнились', game.enemies.aliveCount > 0, `alive=${game.enemies.aliveCount}`);
@@ -180,10 +212,19 @@ game.resolveShot(0);
 step(2);
 check('выстрел наносит урон врагу', enemy.hp < hpBefore || !enemy.alive, `${hpBefore} -> ${enemy.hp}`);
 
+// дальше проверяем интерфейс, а не выживание: враги продолжают бегать, но не ранят
+game.enemies.onPlayerDamage = null;
+game.player.health = 100;
+game.player.alive = true;
+
 // ---------- пауза ----------
 $('hudPause').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 step(2);
-check('пауза открывает экран', game.state === 'paused' && !$('pause').classList.contains('is-hidden'));
+check(
+  'пауза открывает экран',
+  game.state === 'paused' && !$('pause').classList.contains('is-hidden'),
+  `state=${game.state}, hidden=${$('pause').classList.contains('is-hidden')}, hp=${game.player.health.toFixed(0)}, alive=${game.player.alive}`,
+);
 check('панель настроек переехала в паузу', $('pauseSettingsHost').contains($('settingsPanel')));
 $('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 step(2);
@@ -263,6 +304,65 @@ check(
 );
 $('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 step(1);
+
+// ---------- удар ножом по врагу ----------
+window.dispatchEvent(new window.KeyboardEvent('keydown', { code: 'Digit2' }));
+step(2);
+window.dispatchEvent(new window.KeyboardEvent('keyup', { code: 'Digit2' }));
+step(30);
+const meleeVictim = game.enemies.enemies.find((e) => e.alive);
+if (meleeVictim) {
+  game.player.pos.set(meleeVictim.pos.x, 0, meleeVictim.pos.z + 1.4);
+  game.player.yaw = 0;
+  game.player.pitch = Math.atan2(meleeVictim.def.centerY - 1.62, 1.4);
+  game.player.applyToCamera();
+  game.camera.updateMatrixWorld(true);
+  // в конусе может оказаться любой враг — важно, что удар кого-то достал
+  const hpBeforeMelee = new Map(game.enemies.enemies.map((e) => [e, e.hp]));
+  game.resolveMelee();
+  step(2);
+  const wounded = game.enemies.enemies.some((e) => hpBeforeMelee.has(e) && e.hp < hpBeforeMelee.get(e));
+  const vanished = game.enemies.enemies.length < hpBeforeMelee.size;
+  check(
+    'удар ножом ранит врага',
+    wounded || vanished,
+    `hp=${meleeVictim.hp}, alive=${game.enemies.enemies.length}/${hpBeforeMelee.size}, weapon=${game.weapon.current}`,
+  );
+} else {
+  check('удар ножом ранит врага', false, 'нет врагов');
+}
+
+// ---------- счётчик FPS и панель обновлений ----------
+$('fpsToggle').checked = true;
+$('fpsToggle').dispatchEvent(new window.Event('change', { bubbles: true }));
+step(40);
+check('счётчик FPS включается', !$('fpsCounter').classList.contains('is-hidden'), text('fpsCounter'));
+check('FPS считается', /\d+ FPS/.test(text('fpsCounter')), text('fpsCounter'));
+check('версия показана в настройках', /^v\d+\.\d+\.\d+/.test(text('versionValue')), text('versionValue'));
+check(
+  'кнопка смены оружия участвует в раскладке',
+  $('switchBtn').style.getPropertyValue('--x') !== '',
+  `x=${$('switchBtn').style.getPropertyValue('--x')}`,
+);
+
+game.updater.fetchImpl = async () => ({
+  ok: true,
+  status: 200,
+  json: async () => [
+    {
+      tag_name: 'v99.0.0',
+      draft: false,
+      body: 'тестовый релиз',
+      assets: [{ name: 'gryaz-arena-test.apk', browser_download_url: 'https://example.com/a.apk', size: 5150302 }],
+    },
+  ],
+});
+await $('checkUpdateBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+await new Promise((resolve) => setTimeout(resolve, 30));
+step(2);
+check('проверка обновлений нашла новую версию', text('updateStatus').includes('99.0.0'), text('updateStatus'));
+check('кнопка «Скачать» появилась', !$('downloadUpdateBtn').classList.contains('is-hidden'));
+check('в кнопке версия обновления', text('downloadUpdateBtn').includes('99.0.0'), text('downloadUpdateBtn'));
 
 // ---------- смерть, рекорд, рестарт, меню ----------
 game.player.damage(999);

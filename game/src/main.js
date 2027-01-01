@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG, settings, loadSettings, saveSettings, loadBest, saveBest } from './config.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
-import { Weapon } from './weapon.js';
+import { WeaponSystem } from './weapon.js';
 import { EnemyManager } from './enemies.js';
 import { Effects } from './effects.js';
 import { Sfx } from './audio.js';
@@ -11,6 +11,8 @@ import { UI } from './ui.js';
 import { Pickups } from './pickups.js';
 import { Gyro } from './gyro.js';
 import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
+import { Updater, formatSize } from './updater.js';
+import { APP_VERSION } from './version.js';
 
 const QUALITY = {
   high: { pixelRatio: 2, shadows: true },
@@ -41,7 +43,15 @@ class Game {
     this.best = loadBest();
     this.sensitivity = settings.sensitivity;
     this.quality = QUALITY[settings.quality] || QUALITY.high;
+    this.lowEnd = this.detectLowEnd();
+    this.perf = { frames: 0, acc: 0, scale: 1, fps: 60, lastFps: 60 };
+    this.weaponShown = 'rifle';
     this.crosshairTick = 0;
+
+    this.updater = new Updater({
+      currentVersion: APP_VERSION,
+      onChange: (state) => this.ui.setUpdateState(state),
+    });
 
     this.ui.setBest(this.best);
     this.ui.syncSettingsUI();
@@ -59,6 +69,11 @@ class Game {
       if (document.hidden && this.state === 'playing') this.pause();
     });
 
+    this.ui.setVersion(APP_VERSION);
+    this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
+    this.ui.setFpsVisible(!!settings.showFps);
+    this.ui.setUpdateState(this.updater);
+
     this.ui.showScreen('menu');
     this.ui.setHudVisible(false);
     this.ui.setTouchVisible(false);
@@ -70,6 +85,18 @@ class Game {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
     setTimeout(() => this.ui.hideLoader(), 350);
+
+    // из APK — тихо проверяем обновления на GitHub при запуске
+    if (this.updater.native) {
+      setTimeout(() => this.checkUpdates({ quiet: true }), 2500);
+    }
+  }
+
+  /** Слабый телефон: меньше тени, меньше пикселей, проще геометрия. */
+  detectLowEnd() {
+    const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+    const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
+    return settings.quality === 'low' || cores <= 4 || mem <= 2;
   }
 
   initRenderer() {
@@ -94,11 +121,12 @@ class Game {
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
 
-    this.world = buildWorld(this.scene, { shadows: this.quality.shadows });
+    this.world = buildWorld(this.scene, { shadows: this.quality.shadows, lowEnd: this.lowEnd });
 
     this.effects = new Effects(this.scene);
     this.player = new Player(this.camera);
-    this.weapon = new Weapon(this.camera, this.audio);
+    this.weapon = new WeaponSystem(this.camera, this.audio);
+    this.weaponShown = this.weapon.current;
 
     this.enemies = new EnemyManager(this.scene, this.effects, this.audio, this.world);
     this.enemies.onKill = (enemy, headshot) => this.onKill(enemy, headshot);
@@ -186,6 +214,16 @@ class Game {
       saveSettings();
     };
     this.ui.onLayoutOpen = () => this.openLayoutEditor();
+
+    this.ui.onWeaponSwap = () => this.weapon.toggle();
+    this.ui.onFpsToggle = (enabled) => {
+      settings.showFps = !!enabled;
+      saveSettings();
+      this.ui.setFpsVisible(!!enabled);
+    };
+    this.ui.onAutoQuality = () => this.autoDetectQuality();
+    this.ui.onCheckUpdate = () => this.checkUpdates();
+    this.ui.onDownloadUpdate = () => this.downloadUpdate();
   }
 
   applyQuality(value) {
@@ -193,6 +231,7 @@ class Game {
     settings.quality = value;
     saveSettings();
     this.quality = QUALITY[value];
+    this.lowEnd = value === 'low' || this.lowEnd;
     const wantShadows = this.quality.shadows;
     if (this.renderer.shadowMap.enabled !== wantShadows) {
       this.renderer.shadowMap.enabled = wantShadows;
@@ -212,7 +251,7 @@ class Game {
     this.camera.aspect = w / h;
     this.camera.fov = this.camera.aspect < 1 ? 92 : 76;
     this.camera.updateProjectionMatrix();
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio));
+    this.applyRenderScale();
     this.renderer.setSize(w, h, false);
     applyTouchLayout();
     this.canvas.style.width = '100%';
@@ -230,6 +269,7 @@ class Game {
     if (dt > 0.06) dt = 0.06;
     if (dt <= 0.0001) dt = 0.0001;
 
+    this.updatePerf(dt);
     this.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -267,6 +307,8 @@ class Game {
     this.player.update(dt, this.input, this.world.colliders, this.world.half, this.audio);
     this.player.applyToCamera();
 
+    this.handleWeaponInput();
+
     if (this.input.hasAction('reload')) this.weapon.startReload();
 
     this.weapon.update(dt, {
@@ -276,11 +318,20 @@ class Game {
       onGround: this.player.onGround,
     });
 
+    if (this.weapon.current !== this.weaponShown) {
+      this.weaponShown = this.weapon.current;
+      this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
+      this.ui.toast(this.weapon.name, 0.7);
+    }
+
     this.camera.updateMatrixWorld(true);
 
     if (this.input.firing) {
       const shot = this.weapon.tryFire();
-      if (shot) this.resolveShot(shot.spread);
+      if (shot) {
+        if (shot.type === 'melee') this.resolveMelee();
+        else this.resolveShot(shot.spread);
+      }
     }
 
     this.enemies.update(dt, this.player, this.camera, this.time);
@@ -378,6 +429,120 @@ class Game {
     }
 
     this.player.addRecoil(CONFIG.weapon.recoilPitch, CONFIG.weapon.recoilYaw);
+    this.player.addShake(CONFIG.weapon.shake);
+  }
+
+  /** Q / Tab / колесо / кнопка «⇄» — нож или автомат. */
+  handleWeaponInput() {
+    const input = this.input;
+    if (input.hasAction('switchWeapon') || Math.abs(input.wheelDelta) > 30) {
+      this.weapon.toggle();
+      return;
+    }
+    if (input.hasAction('weaponRifle')) this.weapon.switchTo('rifle');
+    else if (input.hasAction('weaponKnife')) this.weapon.switchTo('knife');
+  }
+
+  /** Удар ножом: конус перед камерой, ближайший враг получает урон. */
+  resolveMelee() {
+    const K = CONFIG.weapon.knife;
+    const origin = this.camera.position.clone();
+    const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion).normalize();
+
+    this.player.addRecoil(K.recoilPitch, K.recoilYaw);
+    this.player.addShake(K.shake);
+
+    const hit = this.enemies.meleeHit(origin, dir, K.range, K.coneCos);
+    const reach = hit ? Math.min(hit.distance, K.range) : Math.min(K.range, 1.2);
+    const point = origin.clone().addScaledVector(dir, Math.max(0.6, reach));
+
+    this.effects.flash(point, { color: 0xb04bff, size: 2.1, life: 0.12 });
+    this.effects.burst(point, { count: 6, color: 0xd9b6ff, speed: 3, size: 0.22, life: 0.24, gravity: 1.5 });
+
+    if (!hit) return;
+
+    const damage = K.damage * (hit.headshot ? K.headshotMultiplier : 1);
+    const killed = this.enemies.damage(hit.enemy, damage, hit.headshot);
+    this.effects.burst(new THREE.Vector3(hit.enemy.pos.x, hit.enemy.def.centerY, hit.enemy.pos.z), {
+      count: killed.killed ? 22 : 12,
+      color: hit.enemy.def.accent,
+      speed: 6,
+      size: 0.42,
+      life: 0.5,
+      gravity: 5,
+    });
+    this.audio.hit();
+    this.ui.hit(killed.killed ? 'kill' : 'hit');
+    try {
+      if (navigator.vibrate) navigator.vibrate(18);
+    } catch (err) {
+      /* вибрация не критична */
+    }
+  }
+
+  // ---------------- производительность ----------------
+
+  updatePerf(dt) {
+    const perf = this.perf;
+    perf.frames += 1;
+    perf.acc += dt;
+    if (perf.acc < 0.5) return;
+
+    const fps = perf.frames / perf.acc;
+    perf.lastFps = fps;
+    perf.frames = 0;
+    perf.acc = 0;
+
+    if (settings.showFps) this.ui.setFps(fps);
+
+    // авто-разрешение: держим кадры около 50–60, не размывая картинку заранее
+    if (this.state !== 'playing') return;
+    if (fps < 44 && perf.scale > 0.62) {
+      perf.scale = Math.max(0.62, perf.scale - 0.1);
+      this.applyRenderScale();
+    } else if (fps > 57 && perf.scale < 1) {
+      perf.scale = Math.min(1, perf.scale + 0.06);
+      this.applyRenderScale();
+    }
+  }
+
+  applyRenderScale() {
+    if (!this.renderer) return;
+    const base = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    this.renderer.setPixelRatio(Math.max(0.6, base * this.perf.scale));
+  }
+
+  autoDetectQuality() {
+    const fps = this.perf.lastFps;
+    const suggested = fps && fps < 45 ? 'low' : 'high';
+    this.perf.scale = 1;
+    this.applyQuality(suggested);
+    this.ui.syncSettingsUI();
+    this.ui.toast(suggested === 'low' ? 'Включил быстрое качество' : 'Включил высокое качество', 1.8);
+  }
+
+  // ---------------- обновления из APK ----------------
+
+  async checkUpdates({ quiet = false } = {}) {
+    const found = await this.updater.check({ quiet });
+    if (found) {
+      this.ui.toast(`Есть обновление v${found.version}`, 2.6);
+      const group = document.getElementById('updatesGroup');
+      if (group) group.open = true;
+    } else if (!quiet && this.updater.status === 'latest') {
+      this.ui.toast('Обновлений нет', 1.6);
+    }
+    return found;
+  }
+
+  async downloadUpdate() {
+    if (!this.updater.update) {
+      await this.checkUpdates();
+      if (!this.updater.update) return;
+    }
+    const size = formatSize(this.updater.update.size);
+    this.ui.toast(size ? `Скачиваю ${size}…` : 'Скачиваю обновление…', 2);
+    await this.updater.install();
   }
 
   onKill(enemy, headshot) {
@@ -430,7 +595,8 @@ class Game {
       maxArmor: CONFIG.player.maxArmor,
       ammo: weapon.ammo,
       magSize: weapon.magSize,
-      showReloadHint: weapon.ammo === 0 || weapon.reloading,
+      showReloadHint: !weapon.isMelee && (weapon.ammo === 0 || weapon.reloading),
+      weaponIsMelee: weapon.isMelee,
       spread: weapon.spread,
       speedRatio: this.player.speedRatio,
       waveTotal: this.waveTotal,
@@ -446,6 +612,8 @@ class Game {
 
     this.player.reset();
     this.weapon.reset();
+    this.weaponShown = this.weapon.current;
+    this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.enemies.reset();
     this.pickups.clear();
     this.effects.reset();
@@ -581,6 +749,8 @@ class Game {
     this.pickups.clear();
     this.player.reset();
     this.weapon.reset();
+    this.weaponShown = this.weapon.current;
+    this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.ui.showScreen('menu');
     this.ui.setHudVisible(false);
     this.ui.setTouchVisible(false);

@@ -3,7 +3,8 @@
  * Донастройка сгенерированного Capacitor-проекта Android:
  *  - альбомная ориентация и аппаратное ускорение для WebGL;
  *  - свои иконки и сплэш-картинки;
- *  - имя приложения и версия из package.json.
+ *  - имя приложения и версия из package.json;
+ *  - нативный плагин GryazUpdater: скачивание и установка APK прямо из игры.
  *
  * Запускается в CI после `npx cap add android`, поэтому android/ в репозитории не хранится.
  */
@@ -52,8 +53,132 @@ if (!/android:hardwareAccelerated/.test(manifest)) {
   log('добавлено android:hardwareAccelerated у <application>');
 }
 
+// ---------- 1.5 обновления из APK: разрешение + FileProvider ----------
+const capacitorConfigPath = path.join(root, 'capacitor.config.json');
+let appId = 'ru.svyaz.gryazarena';
+if (fs.existsSync(capacitorConfigPath)) {
+  try {
+    appId = JSON.parse(fs.readFileSync(capacitorConfigPath, 'utf8')).appId || appId;
+  } catch (err) {
+    log('не смог прочитать capacitor.config.json — беру appId по умолчанию');
+  }
+}
+
+if (!manifest.includes('android.permission.REQUEST_INSTALL_PACKAGES')) {
+  manifest = manifest.replace(
+    /<uses-permission[^>]*android:name="android.permission.INTERNET"[^>]*\/>/,
+    (match) => `${match}\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />`,
+  );
+  if (!manifest.includes('REQUEST_INSTALL_PACKAGES')) {
+    manifest = manifest.replace('</manifest>', '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n</manifest>');
+  }
+  log('добавлено разрешение REQUEST_INSTALL_PACKAGES');
+}
+
+if (!manifest.includes('.fileprovider')) {
+  const provider = [
+    '        <provider',
+    '            android:name="androidx.core.content.FileProvider"',
+    '            android:authorities="${applicationId}.fileprovider"',
+    '            android:exported="false"',
+    '            android:grantUriPermissions="true">',
+    '            <meta-data',
+    '                android:name="android.support.FILE_PROVIDER_PATHS"',
+    '                android:resource="@xml/file_paths" />',
+    '        </provider>',
+  ].join('\n');
+  manifest = manifest.replace('</application>', `${provider}\n    </application>`);
+  log('добавлен FileProvider для установки APK');
+}
+
 fs.writeFileSync(manifestPath, manifest);
 log('манифест обновлён');
+
+// ---------- 1.6 нативный плагин обновлений ----------
+const nativeSrc = path.join(root, 'resources', 'native');
+if (fs.existsSync(nativeSrc)) {
+  const javaOutDir = path.join(androidDir, 'app', 'src', 'main', 'java', ...appId.split('.'));
+  fs.mkdirSync(javaOutDir, { recursive: true });
+
+  const javaSrcDir = path.join(nativeSrc, 'java');
+  if (fs.existsSync(javaSrcDir)) {
+    let copied = 0;
+    for (const file of fs.readdirSync(javaSrcDir)) {
+      if (!file.endsWith('.java')) continue;
+      const code = fs.readFileSync(path.join(javaSrcDir, file), 'utf8').replace(/__PKG__/g, appId);
+      fs.writeFileSync(path.join(javaOutDir, file), code);
+      copied += 1;
+    }
+    log(`нативные классы: ${copied} (пакет ${appId})`);
+  }
+
+  const nativeResDir = path.join(nativeSrc, 'res');
+  if (fs.existsSync(nativeResDir)) {
+    const walkRes = (dir, rel = '') => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const from = path.join(dir, entry.name);
+        const nextRel = path.join(rel, entry.name);
+        if (entry.isDirectory()) {
+          walkRes(from, nextRel);
+          continue;
+        }
+        const to = path.join(resDir, nextRel);
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.copyFileSync(from, to);
+      }
+    };
+    walkRes(nativeResDir);
+    log('скопированы ресурсы нативного плагина');
+  }
+} else {
+  log('нет resources/native — обновление из APK будет открываться в браузере');
+}
+
+// ---------- 1.7 постоянная подпись: чтобы новый APK ставился поверх старого ----------
+// Без фиксированного ключа каждый запуск CI подписывает APK новым debug-ключом,
+// и Android отказывается обновлять приложение («Приложение не установлено»).
+const keystoreSrc = path.join(nativeSrc, 'gryaz-debug.p12');
+const KEY_ALIAS = 'gryaz';
+const KEY_PASS = 'gryazarena';
+if (fs.existsSync(keystoreSrc) && fs.existsSync(appGradlePath)) {
+  fs.copyFileSync(keystoreSrc, path.join(androidDir, 'app', 'gryaz-debug.p12'));
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+
+  if (!gradle.includes('signingConfigs')) {
+    const signing = [
+      '    signingConfigs {',
+      '        gryaz {',
+      "            storeFile file('gryaz-debug.p12')",
+      "            storeType 'PKCS12'",
+      `            storePassword '${KEY_PASS}'`,
+      `            keyAlias '${KEY_ALIAS}'`,
+      `            keyPassword '${KEY_PASS}'`,
+      '        }',
+      '    }',
+    ].join('\n');
+    gradle = gradle.replace(/android\s*{/, (match) => `${match}\n${signing}`);
+    log('добавлен signingConfig с постоянным ключом');
+  }
+
+  if (!/signingConfig signingConfigs\.gryaz/.test(gradle)) {
+    if (/buildTypes\s*{/.test(gradle)) {
+      gradle = gradle.replace(
+        /buildTypes\s*{/,
+        (match) => `${match}\n        debug {\n            signingConfig signingConfigs.gryaz\n        }`,
+      );
+    } else {
+      gradle = gradle.replace(
+        /android\s*{/,
+        (match) => `${match}\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.gryaz\n        }\n    }`,
+      );
+    }
+    log('debug-сборка подписывается постоянным ключом');
+  }
+
+  fs.writeFileSync(appGradlePath, gradle);
+} else {
+  log('нет gryaz-debug.p12 — APK будет подписан случайным debug-ключом (обновление поверх старой версии не встанет)');
+}
 
 // ---------- 2. иконки, сплэш, цвета ----------
 const resourceSrc = path.join(root, 'resources', 'android');
@@ -98,6 +223,13 @@ if (fs.existsSync(appGradlePath)) {
   let gradle = fs.readFileSync(appGradlePath, 'utf8');
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${version}"`);
+  if (!gradle.includes('androidx.core:core:')) {
+    gradle = gradle.replace(
+      /dependencies\s*{/,
+      'dependencies {\n    implementation "androidx.core:core:1.13.1"',
+    );
+    log('добавлена зависимость androidx.core (FileProvider)');
+  }
   fs.writeFileSync(appGradlePath, gradle);
   log(`версия ${version} (code ${versionCode})`);
 }

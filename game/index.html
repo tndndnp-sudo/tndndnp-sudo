@@ -63,6 +63,13 @@
           </div>
         </div>
 
+        <div class="weapon-chip" id="weaponChip">
+          <span id="weaponName">АВТОМАТ</span>
+          <button id="weaponSwapHud" class="weapon-swap" aria-label="Сменить оружие">⇄</button>
+        </div>
+
+        <div class="fps-counter is-hidden" id="fpsCounter">--</div>
+
         <div class="bottom-right">
           <div class="ammo-block" id="ammoBlock">
             <span id="ammoValue" class="ammo-value">30</span>
@@ -86,6 +93,7 @@
         <div id="lookZone" class="look-zone"></div>
         <button id="fireBtn" class="touch-btn fire">ОГОНЬ</button>
         <button id="jumpBtn" class="touch-btn small jump">↑</button>
+        <button id="switchBtn" class="touch-btn small switch">⇄</button>
         <button id="reloadBtn" class="touch-btn small reload">↻</button>
       </div>
 
@@ -190,6 +198,30 @@
                   <option value="low">Быстрое</option>
                 </select>
               </label>
+              <label class="row">
+                <span>Счётчик FPS</span>
+                <span class="switch">
+                  <input id="fpsToggle" type="checkbox" />
+                  <i></i>
+                </span>
+              </label>
+              <div class="row actions">
+                <button id="autoQualityBtn" class="btn ghost tiny">ПОДОБРАТЬ ГРАФИКУ</button>
+              </div>
+            </details>
+
+            <details class="settings-group" id="updatesGroup">
+              <summary>Обновления</summary>
+              <div class="row"><span>Версия</span><b id="versionValue">—</b></div>
+              <div class="row actions">
+                <button id="checkUpdateBtn" class="btn ghost tiny">ПРОВЕРИТЬ</button>
+                <button id="downloadUpdateBtn" class="btn primary tiny is-hidden">СКАЧАТЬ</button>
+              </div>
+              <div class="update-status" id="updateStatus">Нажмите «Проверить»</div>
+              <div class="update-progress is-hidden" id="updateProgress"><i id="updateProgressBar"></i></div>
+              <p class="update-hint" id="updateHint">
+                В APK обновление скачивается и ставится прямо из игры — APK заново искать не нужно.
+              </p>
             </details>
           </div>
 
@@ -198,6 +230,7 @@
             <div><kbd>Мышь</kbd><span>прицел</span></div>
             <div><kbd>ЛКМ</kbd><span>огонь</span></div>
             <div><kbd>R</kbd><span>перезарядка</span></div>
+            <div><kbd>Q</kbd><span>нож / автомат</span></div>
             <div><kbd>Shift</kbd><span>бег</span></div>
             <div><kbd>Space</kbd><span>прыжок</span></div>
             <div><kbd>Esc</kbd><span>пауза</span></div>
@@ -206,6 +239,7 @@
             <div><kbd>Левый стик</kbd><span>движение</span></div>
             <div><kbd>Свайп справа</kbd><span>прицел</span></div>
             <div><kbd>ОГОНЬ</kbd><span>стрельба + прицел</span></div>
+            <div><kbd>⇄</kbd><span>смена оружия</span></div>
             <div><kbd>Гироскоп</kbd><span>доводка прицела</span></div>
           </div>
 
