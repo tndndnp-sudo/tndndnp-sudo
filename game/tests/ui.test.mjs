@@ -260,6 +260,50 @@ game.weapon.switchTimer = 0;
 game.weapon.switching = false;
 step(3);
 
+// зажатая кнопка прыжка: серия только с золотым ножом
+const jumpBtn = $('jumpBtn');
+const countJumps = () => {
+  let jumps = 0;
+  let wasAir = false;
+  for (let i = 0; i < 140; i++) {
+    step(1);
+    if (!game.player.onGround) wasAir = true;
+    else if (wasAir) {
+      jumps += 1;
+      wasAir = false;
+    }
+  }
+  return jumps;
+};
+game.player.pos.y = 0;
+game.player.vel.set(0, 0, 0);
+game.weapon.current = 'knife';
+game.setKnifeSkin('gold');
+step(2);
+jumpBtn.dispatchEvent(pointer('pointerdown', { id: 7 }));
+const goldHeldJumps = countJumps();
+jumpBtn.dispatchEvent(pointer('pointerup', { id: 7 }));
+step(2);
+check(
+  'зажатая кнопка прыжка на золотом ноже даёт серию',
+  goldHeldJumps >= 3,
+  `прыжков ${goldHeldJumps}`,
+);
+game.setKnifeSkin('steel');
+game.player.pos.y = 0;
+game.player.vel.set(0, 0, 0);
+step(2);
+jumpBtn.dispatchEvent(pointer('pointerdown', { id: 8 }));
+const steelHeldJumps = countJumps();
+jumpBtn.dispatchEvent(pointer('pointerup', { id: 8 }));
+step(2);
+check(
+  'на кухонном ноже зажатая кнопка даёт один прыжок',
+  steelHeldJumps === 1,
+  `прыжков ${steelHeldJumps}`,
+);
+game.weapon.current = 'rifle';
+
 // тест про интерфейс, а не про выживание: враги бегают, но не ранят игрока
 game.enemies.onPlayerDamage = null;
 

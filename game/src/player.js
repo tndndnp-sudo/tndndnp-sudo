@@ -82,13 +82,26 @@ export class Player {
         this.vel.x *= k;
         this.vel.z *= k;
       }
-    } else {
+    } else if (this.onGround) {
       const targetX = dirX * maxSpeed;
       const targetZ = dirZ * maxSpeed;
-      const accel = this.onGround ? P.accelGround : P.accelAir;
-      const rate = 1 - Math.exp(-accel * dt);
+      const rate = 1 - Math.exp(-P.accelGround * dt);
       this.vel.x += (targetX - this.vel.x) * rate;
       this.vel.z += (targetZ - this.vel.z) * rate;
+    } else {
+      // в воздухе без золотого ножа стрейфа нет: только лёгкая доводка,
+      // разогнаться в прыжке нельзя — скорость та же, с какой оттолкнулся
+      const targetX = dirX * maxSpeed;
+      const targetZ = dirZ * maxSpeed;
+      const rate = 1 - Math.exp(-P.airControl * dt);
+      this.vel.x += (targetX - this.vel.x) * rate;
+      this.vel.z += (targetZ - this.vel.z) * rate;
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      if (speed > maxSpeed) {
+        const k = maxSpeed / speed;
+        this.vel.x *= k;
+        this.vel.z *= k;
+      }
     }
 
     // на земле при полной остановке гасим разгон (обычное поведение)
@@ -102,16 +115,18 @@ export class Player {
     // срабатывает сразу при касании земли
     // прыжок срабатывает на новое нажатие: зажатая кнопка не даёт серию
     // сама по себе — серию умеет только золотой нож
-    const jumpNow = input.hasAction('jump');
-    const jumpPressed = jumpNow && !this.jumpHeld;
-    this.jumpHeld = jumpNow;
+    const pressNow = input.hasAction('jump');
+    // состояние удержания приходит из ввода отдельно от одноразового нажатия
+    const holdNow = typeof input.isHolding === 'function' ? input.isHolding('jump') : pressNow;
+    const jumpPressed = pressNow && !this.jumpHeld;
+    this.jumpHeld = holdNow;
 
     if (this.holdJump) {
-      if (jumpNow) this.jumpBuffer = P.holdJumpBuffer;
+      if (holdNow) this.jumpBuffer = P.holdJumpBuffer;
       else if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     }
 
-    const wantsJump = jumpPressed || (this.holdJump && (jumpNow || this.jumpBuffer > 0));
+    const wantsJump = jumpPressed || (this.holdJump && (holdNow || this.jumpBuffer > 0));
     if (wantsJump && this.onGround) {
       this.vel.y = P.jumpSpeed;
       this.onGround = false;

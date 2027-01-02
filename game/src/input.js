@@ -19,7 +19,10 @@ export class Input {
     this.canvas = canvas;
     this.keys = new Set();
     this.look = { x: 0, y: 0 };
+    // actions — одноразовые действия на текущий кадр (очищаются в endFrame),
+    // held — что палец/клавиша держит прямо сейчас (для зажатого прыжка)
     this.actions = new Set();
+    this.held = new Set();
     this.firing = false;
     this.locked = false;
     this.lookMode = 'pointer';
@@ -62,6 +65,7 @@ export class Input {
     this.enabled = value;
     if (!value) {
       this.keys.clear();
+      this.held.clear();
       this.firing = false;
       this.moveX = 0;
       this.moveY = 0;
@@ -92,7 +96,9 @@ export class Input {
           if (this.onPauseRequest) this.onPauseRequest();
           return;
         }
-        this.actions.add(action);
+        this.held.add(action);
+        // автоповтор клавиатуры не должен выглядеть как новые нажатия
+        if (!e.repeat) this.actions.add(action);
         return;
       }
       if (e.code === 'Space') e.preventDefault();
@@ -101,10 +107,13 @@ export class Input {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      const action = KEY_ACTIONS[e.code];
+      if (action) this.held.delete(action);
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.held.clear();
       this.firing = false;
     });
   }
@@ -316,11 +325,31 @@ export class Input {
     }
 
     if (jumpBtn) {
+      const releaseJump = (e) => {
+        if (!e || e.pointerId === undefined || this.jumpPointer === e.pointerId) {
+          this.jumpPointer = null;
+          this.held.delete('jump');
+        }
+      };
       jumpBtn.addEventListener('pointerdown', (e) => {
         if (!this.enabled) return;
         e.preventDefault();
+        this.jumpPointer = e.pointerId;
+        // захватываем палец: если он чуть сползёт с кнопки, удержание не сорвётся
+        if (jumpBtn.setPointerCapture && e.pointerId !== undefined) {
+          try {
+            jumpBtn.setPointerCapture(e.pointerId);
+          } catch (err) {
+            /* браузер может отказать — удержание всё равно работает */
+          }
+        }
         this.actions.add('jump');
+        // держим палец — держим и действие: на золотом ноже это серия прыжков
+        this.held.add('jump');
       });
+      jumpBtn.addEventListener('pointerup', releaseJump);
+      jumpBtn.addEventListener('pointercancel', releaseJump);
+      jumpBtn.addEventListener('pointerleave', releaseJump);
     }
 
     if (reloadBtn) {
@@ -397,10 +426,16 @@ export class Input {
     return this.actions.has(name);
   }
 
+  /** Держится ли действие прямо сейчас (палец на кнопке, клавиша зажата). */
+  isHolding(name) {
+    return this.held.has(name);
+  }
+
   endFrame() {
     this.look.x = 0;
     this.look.y = 0;
     this.actions.clear();
+    // held не чистим: это состояние удержания, а не одноразовый ввод
     this.wheelDelta = 0;
   }
 }
