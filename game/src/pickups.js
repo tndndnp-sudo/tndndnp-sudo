@@ -1,12 +1,19 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { buildPickupModel } from './models/pickups.js';
 
+// Подбираемые предметы: аптечка, бинт, энергетик, броня.
+// У каждого своя 3D-модель (models/pickups.js) и своё действие.
 const KIND_DEFS = {
-  health: { color: 0x3bffa2, amount: CONFIG.pickups.healAmount, label: '+35 HP' },
-  armor: { color: 0x35c6ff, amount: CONFIG.pickups.armorAmount, label: '+40 брони' },
+  health: { color: 0x3bffa2, amount: CONFIG.pickups.healAmount, label: 'аптечка' },
+  bandage: { color: 0xf1e6cf, amount: CONFIG.pickups.bandageAmount, label: 'бинт' },
+  energy: { color: 0x35f0ff, amount: CONFIG.pickups.energyTime, label: 'энергетик' },
+  armor: { color: 0x35c6ff, amount: CONFIG.pickups.armorAmount, label: 'броня' },
 };
 
-/** Аптечки и броня, которые выпадают после зачистки волны. */
+export const PICKUP_LABELS = Object.fromEntries(Object.entries(KIND_DEFS).map(([key, def]) => [key, def.label]));
+
+/** Аптечки, бинты, энергетики и броня, которые выпадают после зачистки волны. */
 export class Pickups {
   constructor(scene, effects, audio) {
     this.scene = scene;
@@ -14,14 +21,12 @@ export class Pickups {
     this.audio = audio;
     this.items = [];
 
-    this.coreGeo = new THREE.OctahedronGeometry(0.26, 0);
     this.ringGeo = new THREE.TorusGeometry(0.42, 0.03, 6, 18);
     this.plateGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.04, 16);
     this.materials = {};
     for (const key of Object.keys(KIND_DEFS)) {
       const color = KIND_DEFS[key].color;
       this.materials[key] = {
-        core: new THREE.MeshBasicMaterial({ color }),
         ring: new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 }),
         plate: new THREE.MeshBasicMaterial({
           color,
@@ -40,12 +45,12 @@ export class Pickups {
     const mats = this.materials[kind];
 
     const group = new THREE.Group();
-    const core = new THREE.Mesh(this.coreGeo, mats.core);
-    core.position.y = 1.0;
-    group.add(core);
+    // сама модель: аптечка / рулон бинта / банка энергетика / бронеплита
+    const model = buildPickupModel(kind);
+    if (model) group.add(model);
 
     const ring = new THREE.Mesh(this.ringGeo, mats.ring);
-    ring.position.y = 1.0;
+    ring.position.y = 0.06;
     ring.rotation.x = Math.PI / 2;
     group.add(ring);
 
@@ -58,7 +63,7 @@ export class Pickups {
 
     this.items.push({
       group,
-      core,
+      model,
       ring,
       kind,
       amount: def.amount,
@@ -75,17 +80,18 @@ export class Pickups {
   }
 
   spawnWaveDrops(world, player) {
-    const spots = world.spawnCandidates.filter(
-      (c) => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) > 4,
-    );
+    const spots = world.spawnCandidates.filter((c) => Math.hypot(c.x - player.pos.x, c.z - player.pos.z) > 4);
     if (!spots.length) return;
 
     const pick = () => spots[Math.floor(Math.random() * spots.length)];
 
-    const healthSpots = 2;
-    for (let i = 0; i < healthSpots; i++) {
+    // аптечки и бинты — восстановление здоровья
+    for (let i = 0; i < 2; i++) {
       if (Math.random() < 0.85) this.spawn(pick(), 'health');
     }
+    if (Math.random() < 0.8) this.spawn(pick(), 'bandage');
+    // энергетик ускоряет на время
+    if (Math.random() < 0.65) this.spawn(pick(), 'energy');
     if (Math.random() < 0.7) this.spawn(pick(), 'armor');
   }
 
@@ -95,12 +101,16 @@ export class Pickups {
       item.life -= dt;
       item.phase += dt;
 
-      item.core.rotation.y += dt * 1.6;
-      item.core.rotation.x += dt * 0.9;
-      item.core.position.y = 1.0 + Math.sin(item.phase * 2) * 0.09;
+      // предмет висит над полом, крутится и покачивается
+      const hover = 0.95 + Math.sin(item.phase * 2) * 0.09;
+      if (item.model) {
+        item.model.position.y = hover;
+        item.model.rotation.y += dt * 1.1;
+        const pop = item.life < 4 ? 0.85 + Math.abs(Math.sin(item.life * 8)) * 0.28 : 1;
+        item.model.scale.setScalar(pop);
+      }
       item.ring.rotation.z += dt * 0.8;
-      item.ring.position.y = item.core.position.y;
-      item.core.scale.setScalar(item.life < 4 ? 0.8 + Math.abs(Math.sin(item.life * 8)) * 0.35 : 1);
+      item.ring.scale.setScalar(1 + Math.sin(item.phase * 2) * 0.04);
 
       const dx = item.pos.x - player.pos.x;
       const dz = item.pos.z - player.pos.z;

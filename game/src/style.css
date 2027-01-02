@@ -1030,6 +1030,20 @@ kbd {
   transform: scale(1.12);
 }
 
+/* индикатор энергетика (ускорение) */
+.buff-pill {
+  margin-top: 0.15em;
+  align-self: flex-start;
+  padding: 0.15em 0.6em;
+  border-radius: 999px;
+  font-size: 0.62em;
+  letter-spacing: 0.08em;
+  color: #061018;
+  font-weight: 700;
+  background: linear-gradient(90deg, #35f0ff, #9dffcf);
+  box-shadow: 0 0 14px rgba(53, 240, 255, 0.55);
+}
+
 /* ================= РЕДАКТОР РАСКЛАДКИ ================= */
 .layout-editor {
   position: fixed;

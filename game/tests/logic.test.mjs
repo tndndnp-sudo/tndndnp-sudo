@@ -458,6 +458,160 @@ check(
   JSON.stringify(DEFAULT_SETTINGS.gyro),
 );
 
+// ================= 3D-контент: персонажи, предметы, нож =================
+const { EXTRA_CHARACTERS, EXTRA_TYPES, buildExtraModel, modelPartCount } = await import(
+  '../src/models/characters.js'
+);
+const { buildButterflyKnife, KNIFE_SKINS, KNIFE_SKIN_KEYS } = await import('../src/models/knife.js');
+const { buildPickupModel, PICKUP_KINDS } = await import('../src/models/pickups.js');
+
+const countMeshes = (obj) => {
+  let n = 0;
+  obj.traverse((o) => {
+    if (o.isMesh) n++;
+  });
+  return n;
+};
+const countTris = (obj) => {
+  let n = 0;
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    n += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  });
+  return Math.round(n);
+};
+
+const built = {};
+for (const type of EXTRA_TYPES) {
+  const holder = new THREE.Group();
+  built[type] = { ...buildExtraModel(type, holder, {}), holder };
+}
+check(
+  'скинволкер, жнец и палач собраны из 3D-деталей',
+  EXTRA_TYPES.length === 3 && EXTRA_TYPES.every((type) => modelPartCount(type) >= 10 && countMeshes(built[type].holder) >= 15),
+  EXTRA_TYPES.map((type) => `${type}:${modelPartCount(type)}`).join(', '),
+);
+const silhouette = Object.fromEntries(
+  EXTRA_TYPES.map((type) => {
+    const bounds = new THREE.Box3().setFromObject(built[type].holder);
+    return [type, { height: bounds.max.y, width: bounds.max.x - bounds.min.x }];
+  }),
+);
+check(
+  'силуэты врагов различаются ростом и шириной',
+  new Set(EXTRA_TYPES.map((type) => silhouette[type].height.toFixed(1))).size === 3 &&
+    new Set(EXTRA_TYPES.map((type) => silhouette[type].width.toFixed(1))).size === 3,
+  EXTRA_TYPES.map((type) => `${type}: ${silhouette[type].height.toFixed(2)}×${silhouette[type].width.toFixed(2)}`).join(', '),
+);
+check(
+  'модели стоят на полу, а не в нём',
+  EXTRA_TYPES.every((type) => new THREE.Box3().setFromObject(built[type].holder).min.y > -0.2),
+  EXTRA_TYPES.map((type) => `${type}:${new THREE.Box3().setFromObject(built[type].holder).min.y.toFixed(2)}`).join(', '),
+);
+check(
+  'у жнеца коса, у палача топор',
+  built.reaper.weapon === 'scythe' && built.executioner.weapon === 'axe' && built.skinwalker.weapon === null,
+);
+check(
+  'характеристики: скинволкер быстрый, палач тяжёлый',
+  EXTRA_CHARACTERS.skinwalker.speed > EXTRA_CHARACTERS.reaper.speed &&
+    EXTRA_CHARACTERS.reaper.speed > EXTRA_CHARACTERS.executioner.speed &&
+    EXTRA_CHARACTERS.executioner.hp > EXTRA_CHARACTERS.reaper.hp &&
+    EXTRA_CHARACTERS.reaper.hp > EXTRA_CHARACTERS.skinwalker.hp,
+  `hp ${EXTRA_CHARACTERS.skinwalker.hp}/${EXTRA_CHARACTERS.reaper.hp}/${EXTRA_CHARACTERS.executioner.hp}`,
+);
+check(
+  'модели остаются низкополигональными',
+  EXTRA_TYPES.every((type) => countTris(built[type].holder) < 2000),
+  EXTRA_TYPES.map((type) => `${type}:${countTris(built[type].holder)}`).join(', '),
+);
+
+// нож-бабочка в скинах
+check(
+  'нож-бабочка: сталь + золотой, розово-зелёный, синий',
+  KNIFE_SKIN_KEYS.length === 4 && ['gold', 'pinkgreen', 'blue'].every((key) => KNIFE_SKIN_KEYS.includes(key)),
+  KNIFE_SKIN_KEYS.join(', '),
+);
+const knives = KNIFE_SKIN_KEYS.map((key) => buildButterflyKnife(key));
+check(
+  'у бабочки две рукояти на шарнирах и клинок',
+  knives.every((k) => k.userData.handles.length === 2 && !!k.userData.blade && !!k.userData.edge),
+);
+check(
+  'скины различаются цветом',
+  new Set(KNIFE_SKINS.map((skin) => `${skin.blade}-${skin.handleA}-${skin.handleB}`)).size === KNIFE_SKINS.length,
+);
+check(
+  'золотой клинок не уходит в чёрный',
+  knives.every((k) => (k.userData.blade.material.metalness || 0) <= 0.55),
+  knives.map((k) => k.userData.blade.material.metalness).join(', '),
+);
+weapon.setKnifeSkin('gold');
+check('скин ножа применяется в бою', weapon.knifeSkin === 'gold' && weapon.knifeModel.userData.skin === 'gold');
+weapon.setKnifeSkin('blue');
+check('смена скина пересобирает модель', weapon.knifeModel.userData.skin === 'blue');
+weapon.knifeFlip = 1;
+weapon.updateKnifeAnimation(0.016);
+const flipRotation = weapon.knifeModel.userData.handles[0].rotation.x;
+const restRotation = weapon.knifeModel.userData.baseHandles[0].x;
+check('рукояти раскрываются на замахе', Math.abs(flipRotation - restRotation) > 0.1, `${restRotation.toFixed(2)} -> ${flipRotation.toFixed(2)}`);
+weapon.setKnifeSkin('steel');
+
+// предметы на арене
+const pickupMeshes = Object.fromEntries(PICKUP_KINDS.map((kind) => [kind, countMeshes(buildPickupModel(kind))]));
+check(
+  'аптечка, бинт и энергетик — 3D-модели',
+  ['health', 'bandage', 'energy'].every((kind) => pickupMeshes[kind] >= 3),
+  JSON.stringify(pickupMeshes),
+);
+
+const gotKinds = [];
+player.alive = true;
+player.health = 40;
+const dropPickup = (kind) => {
+  pickups.spawn({ x: player.pos.x, z: player.pos.z }, kind);
+  pickups.update(0.016, player, (picked, amount) => {
+    gotKinds.push(picked);
+    if (picked === 'health' || picked === 'bandage') player.heal(amount);
+  });
+};
+dropPickup('bandage');
+check('бинт подбирается и лечит', gotKinds.includes('bandage') && player.health > 40, `hp=${player.health}`);
+dropPickup('energy');
+check('энергетик подбирается', gotKinds.includes('energy'), gotKinds.join(','));
+pickups.clear();
+
+// новые враги в волнах и в бою
+const wave3 = enemies.buildWaveList(3);
+const wave9 = enemies.buildWaveList(9);
+check(
+  'скинволкер приходит с 3 волны, жнец с 5, палач с 7',
+  wave3.includes('skinwalker') &&
+    !wave3.includes('executioner') &&
+    wave9.includes('reaper') &&
+    wave9.includes('executioner') &&
+    wave9.includes('skinwalker'),
+  `волна3=${wave3.length}, волна9=${wave9.length}`,
+);
+
+const walker = enemies.spawnEnemy('skinwalker', new THREE.Vector3(0, 0, 0));
+check(
+  'скинволкер появляется в бою с моделью и HP',
+  !!walker && countMeshes(walker.group) >= 15 && walker.def.hp === EXTRA_CHARACTERS.skinwalker.hp,
+  walker ? `мешей=${countMeshes(walker.group)}` : 'нет врага',
+);
+if (walker) {
+  player.health = 100;
+  player.pos.set(0, 0, 1.4);
+  walker.pos.set(0, 0, 0);
+  for (let i = 0; i < 150; i++) {
+    t += 1 / 60;
+    enemies.update(1 / 60, player, camera, t);
+  }
+  check('скинволкер догоняет и наносит урон', player.health < 100, `hp=${Math.round(player.health)}`);
+}
+
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL'));
 console.log(`\nитого: ${results.length - failed.length}/${results.length} проверок пройдено`);

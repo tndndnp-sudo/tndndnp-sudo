@@ -21,6 +21,7 @@ export class Player {
     this.pitch = 0;
     this.health = P.maxHealth;
     this.armor = 0;
+    this.speedBoost = 1;
     this.alive = true;
     this.onGround = true;
     this.bobTime = 0;
@@ -33,6 +34,8 @@ export class Player {
     this.hurtTimer = 0;
     this.localStrafe = 0;
     this.speedRatio = 0;
+    // множитель скорости от энергетика (1 — без ускорения)
+    this.speedBoost = 1;
   }
 
   addLook(dx, dy, sensitivity) {
@@ -57,7 +60,7 @@ export class Player {
     this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
     const sprinting = input.isSprinting() && move.y > 0.15;
-    const maxSpeed = sprinting ? P.sprintSpeed : P.walkSpeed;
+    const maxSpeed = (sprinting ? P.sprintSpeed : P.walkSpeed) * this.speedBoost;
 
     const targetX = (this.right.x * move.x + this.forward.x * move.y) * maxSpeed;
     const targetZ = (this.right.z * move.x + this.forward.z * move.y) * maxSpeed;

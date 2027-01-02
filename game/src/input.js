@@ -6,6 +6,7 @@ const KEY_ACTIONS = {
   Space: 'jump',
   KeyR: 'reload',
   KeyQ: 'switchWeapon',
+  KeyK: 'knifeSkin',
   Tab: 'switchWeapon',
   Digit1: 'weaponRifle',
   Digit2: 'weaponKnife',

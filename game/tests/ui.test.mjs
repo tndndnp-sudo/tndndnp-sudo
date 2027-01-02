@@ -427,6 +427,48 @@ check('проверка обновлений нашла новую версию'
 check('кнопка «Скачать» появилась', !$('downloadUpdateBtn').classList.contains('is-hidden'));
 check('в кнопке версия обновления', text('downloadUpdateBtn').includes('99.0.0'), text('downloadUpdateBtn'));
 
+// ---------- энергетик и скины ножа ----------
+check('индикатор ускорения скрыт по умолчанию', $('buffPill').classList.contains('is-hidden'));
+game.collectPickup('energy', 9);
+step(2);
+check(
+  'энергетик ускоряет игрока',
+  game.player.speedBoost > 1 && game.energyTimer > 8,
+  `boost=${game.player.speedBoost}, таймер=${game.energyTimer.toFixed(1)}с`,
+);
+check(
+  'ускорение видно в HUD',
+  !$('buffPill').classList.contains('is-hidden') && text('buffPill').includes('ЭНЕРГЕТИК'),
+  text('buffPill'),
+);
+game.energyTimer = 0.15;
+step(30);
+check(
+  'ускорение заканчивается',
+  game.player.speedBoost === 1 && $('buffPill').classList.contains('is-hidden'),
+  `boost=${game.player.speedBoost}`,
+);
+
+const knifeSwatches = window.document.querySelectorAll('[data-knife-skin]');
+check('в настройках четыре скина ножа', knifeSwatches.length === 4, String(knifeSwatches.length));
+knifeSwatches[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check(
+  'золотой скин применяется в игре',
+  game.weapon.knifeSkin === 'gold' && game.weapon.knifeModel.userData.skin === 'gold',
+  game.weapon.knifeSkin,
+);
+check(
+  'скин ножа сохранён в настройках',
+  JSON.parse(window.localStorage.getItem('gryaz-arena-settings-v3')).knifeSkin === 'gold',
+);
+check('выбранный скин подсвечен', knifeSwatches[1].classList.contains('active'));
+$('knifeSkinBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('кнопка листает на следующий скин', game.weapon.knifeSkin === 'pinkgreen', game.weapon.knifeSkin);
+game.setKnifeSkin('steel');
+step(1);
+
 // ---------- смерть, рекорд, рестарт, меню ----------
 game.player.damage(999);
 step(3);

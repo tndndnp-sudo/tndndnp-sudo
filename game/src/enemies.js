@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { resolveCircle, clampToBounds, pointInCollider, circleBlocked } from './physics.js';
+import { EXTRA_CHARACTERS, buildExtraModel } from './models/characters.js';
+import { getTexture } from './models/textures.js';
 
 const ENEMY_TYPES = {
   drone: {
@@ -55,8 +57,11 @@ const ENEMY_TYPES = {
     bodyColor: 0x241634,
     accent: 0xb04bff,
     flying: false,
+    dash: true,
     label: 'Тяжёлый',
   },
+  // Скинволкер, жнец с косой и палач живут в models/characters.js
+  ...EXTRA_CHARACTERS,
 };
 
 // дальше этого расстояния анимация врага считается через кадр (экономия CPU без видимой разницы)
@@ -129,6 +134,7 @@ class Enemy {
 
     this.bodyMat = new THREE.MeshStandardMaterial({
       color: def.bodyColor,
+      map: def.texture ? getTexture(def.texture) : null,
       emissive: def.accent,
       emissiveIntensity: 0.22,
       roughness: 0.5,
@@ -147,7 +153,14 @@ class Enemy {
       return mesh;
     };
 
-    if (this.type === 'drone') {
+    // новые персонажи: скинволкер, жнец, палач
+    const extra = buildExtraModel(this.type, group, { bodyMat: this.bodyMat, accentMat: this.accentMat });
+    if (extra) {
+      this.legs = extra.legs;
+      this.arms = extra.arms;
+      this.spinners = extra.spinners;
+      this.modelHeight = extra.height;
+    } else if (this.type === 'drone') {
       part('drone-body', () => new THREE.IcosahedronGeometry(0.42, 0), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
       part('drone-eye', () => new THREE.SphereGeometry(0.12, 10, 8), this.eyeMat, 0, def.centerY, 0.34);
       part('drone-halo', () => new THREE.TorusGeometry(0.52, 0.026, 6, 18), this.accentMat, 0, def.centerY, 0, group, Math.PI / 2);
@@ -214,7 +227,7 @@ class Enemy {
     bar.add(barFill);
     this.barFill = barFill;
 
-    bar.position.y = this.type === 'brute' ? 2.45 : def.centerY + 0.95;
+    bar.position.y = def.barY != null ? def.barY : this.type === 'brute' ? 2.45 : def.centerY + 0.95;
     bar.visible = false;
     bar.renderOrder = 3;
     group.add(bar);
@@ -274,7 +287,7 @@ class Enemy {
       } else {
         desiredX = dirX;
         desiredZ = dirZ;
-        if (this.type === 'brute' && dist < 7 && dist > 2) speed *= 1.5;
+        if (this.def.dash && dist < 7 && dist > 2) speed *= 1.5;
         if (dist < this.radius + 1.1) speed *= 0.35;
       }
     }
@@ -453,7 +466,7 @@ class Enemy {
         ctx.fireProjectile(this, dist);
       }
     } else {
-      const contact = this.radius + CONFIG.player.radius + 0.32;
+      const contact = this.radius + CONFIG.player.radius + (this.def.reach == null ? 0.32 : this.def.reach);
       if (dist < contact && this.attackCooldown <= 0) {
         this.attackCooldown = this.def.attackInterval;
         ctx.damagePlayer(this.damage, dirX, dirZ);
@@ -474,7 +487,10 @@ class Enemy {
       if (obj.geometry && !obj.geometry.userData.shared) obj.geometry.dispose();
       if (obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) m.dispose();
+        for (const m of mats) {
+          if (m.userData && m.userData.shared) continue;
+          m.dispose();
+        }
       }
     });
   }
@@ -600,12 +616,19 @@ export class EnemyManager {
       for (let i = 0; i < drones; i++) list.push('drone');
       for (let i = 0; i < n - drones; i++) list.push('shooter');
     } else {
+      const executioners = waveNumber >= 7 ? Math.min(3, 1 + Math.floor((waveNumber - 7) / 3)) : 0;
+      const reapers = waveNumber >= 5 ? Math.min(3, 1 + Math.floor((waveNumber - 5) / 3)) : 0;
+      const skinwalkers = waveNumber >= 3 ? Math.min(4, 1 + Math.floor((waveNumber - 3) / 2)) : 0;
       const brutes = waveNumber >= 4 ? Math.min(4, 1 + Math.floor((waveNumber - 4) / 2)) : 0;
-      const shooters = Math.max(1, Math.round(n * 0.34));
-      const drones = Math.max(1, n - shooters - brutes);
+      const shooters = Math.max(1, Math.round(n * 0.3));
+      const specials = executioners + reapers + skinwalkers + brutes;
+      const drones = Math.max(1, n - shooters - specials);
       for (let i = 0; i < drones; i++) list.push('drone');
       for (let i = 0; i < shooters; i++) list.push('shooter');
       for (let i = 0; i < brutes; i++) list.push('brute');
+      for (let i = 0; i < skinwalkers; i++) list.push('skinwalker');
+      for (let i = 0; i < reapers; i++) list.push('reaper');
+      for (let i = 0; i < executioners; i++) list.push('executioner');
     }
     // перемешиваем, чтобы типы шли вперемешку
     for (let i = list.length - 1; i > 0; i--) {

@@ -60,7 +60,12 @@ export const CONFIG = {
 
   pickups: {
     healAmount: 35,
+    bandageAmount: 16,
     armorAmount: 40,
+    // энергетик: сколько секунд длится ускорение и насколько оно сильное
+    energyTime: 9,
+    energySpeed: 1.32,
+    energyReload: 0.6,
   },
 };
 
@@ -77,6 +82,8 @@ export const DEFAULT_SETTINGS = {
   look: { touch: 2.4, fireDrag: 1.15 },
   gyro: { enabled: false, strength: 1, invert: false, smoothing: 0 },
   crosshair: { style: 'crossdot', color: '#9ffcff', size: 1 },
+  // скин ножа-бабочки: steel | gold | pinkgreen | blue
+  knifeSkin: 'steel',
   showFps: false,
   layout: {
     scale: 1,
@@ -126,6 +133,9 @@ function clampAll() {
     pos.y = clamp(Number(pos.y) || DEFAULT_SETTINGS.layout[key].y, 4, 96);
   }
   if (!['auto', 'low', 'medium', 'high'].includes(settings.quality)) settings.quality = 'auto';
+  if (!['steel', 'gold', 'pinkgreen', 'blue'].includes(settings.knifeSkin)) {
+    settings.knifeSkin = DEFAULT_SETTINGS.knifeSkin;
+  }
 }
 
 export function loadSettings() {

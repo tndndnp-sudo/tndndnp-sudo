@@ -9,6 +9,7 @@ import { Sfx } from './audio.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Pickups } from './pickups.js';
+import { KNIFE_SKIN_KEYS, knifeSkin } from './models/knife.js';
 import { Gyro } from './gyro.js';
 import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
 import { Updater, formatSize } from './updater.js';
@@ -85,6 +86,8 @@ class Game {
     this.perf = { frames: 0, acc: 0, scale: 1, fps: 60, lastFps: 60, slow: 0, fast: 0, renderAcc: 0 };
     this.weaponShown = 'rifle';
     this.crosshairTick = 0;
+    // остаток действия энергетика, сек
+    this.energyTimer = 0;
 
     this.updater = new Updater({
       currentVersion: APP_VERSION,
@@ -303,6 +306,9 @@ class Game {
     };
 
     this.ui.onWeaponSwap = () => this.weapon.toggle();
+    this.ui.onKnifeSkin = (key) => this.setKnifeSkin(key);
+    this.ui.setKnifeSkin(settings.knifeSkin, knifeSkin(settings.knifeSkin).label);
+    this.weapon.setKnifeSkin(settings.knifeSkin);
     this.ui.onFpsToggle = (enabled) => {
       settings.showFps = !!enabled;
       saveSettings();
@@ -440,6 +446,12 @@ class Game {
 
   updatePlaying(dt) {
     const look = this.input.look;
+
+    // энергетик: ускорение бега и быстрая перезарядка
+    if (this.energyTimer > 0) this.energyTimer = Math.max(0, this.energyTimer - dt);
+    const boosted = this.energyTimer > 0;
+    this.player.speedBoost = boosted ? CONFIG.pickups.energySpeed : 1;
+    this.weapon.reloadSpeed = boosted ? 1 / CONFIG.pickups.energyReload : 1;
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
     this.gyro.consume(this.player, dt);
 
@@ -574,6 +586,7 @@ class Game {
   /** Q / Tab / колесо / кнопка «⇄» — нож или автомат. */
   handleWeaponInput() {
     const input = this.input;
+    if (input.hasAction('knifeSkin')) this.setKnifeSkin();
     if (input.hasAction('switchWeapon') || Math.abs(input.wheelDelta) > 30) {
       this.weapon.toggle();
       return;
@@ -735,11 +748,38 @@ class Game {
   collectPickup(kind, amount) {
     if (kind === 'health') {
       const healed = this.player.heal(amount);
-      this.ui.toast(`+${Math.round(healed)} HP`, 1.1);
-    } else {
-      const added = this.player.addArmor(amount);
-      this.ui.toast(`+${Math.round(added)} БРОНИ`, 1.1);
+      this.ui.toast(healed > 0.5 ? `АПТЕЧКА +${Math.round(healed)} HP` : 'АПТЕЧКА (HP ПОЛНОЕ)', 1.2);
+      return;
     }
+    if (kind === 'bandage') {
+      const healed = this.player.heal(amount);
+      this.ui.toast(healed > 0.5 ? `БИНТ +${Math.round(healed)} HP` : 'БИНТ (HP ПОЛНОЕ)', 1.1);
+      return;
+    }
+    if (kind === 'energy') {
+      this.energyTimer = Math.max(this.energyTimer, amount);
+      this.player.speedBoost = CONFIG.pickups.energySpeed;
+      this.ui.toast('ЭНЕРГЕТИК · УСКОРЕНИЕ', 1.4);
+      return;
+    }
+    const added = this.player.addArmor(amount);
+    this.ui.toast(`+${Math.round(added)} БРОНИ`, 1.1);
+  }
+
+  /** Смена скина ножа-бабочки: без аргумента — следующий по кругу. */
+  setKnifeSkin(key) {
+    let next = key;
+    if (!next) {
+      const index = KNIFE_SKIN_KEYS.indexOf(settings.knifeSkin);
+      next = KNIFE_SKIN_KEYS[(index + 1) % KNIFE_SKIN_KEYS.length];
+    }
+    const skin = knifeSkin(next);
+    settings.knifeSkin = skin.key;
+    saveSettings();
+    this.weapon.setKnifeSkin(skin.key);
+    this.ui.setKnifeSkin(skin.key, skin.label);
+    this.ui.toast(`НОЖ: ${skin.label.toUpperCase()}`, 1.2);
+    return skin.key;
   }
 
   syncHUD() {
@@ -760,6 +800,7 @@ class Game {
       weaponIsMelee: weapon.isMelee,
       spread: weapon.spread,
       speedRatio: this.player.speedRatio,
+      buffTime: this.energyTimer,
       waveTotal: this.waveTotal,
       waveClearedFraction: Math.max(0, Math.min(1, cleared)),
     });
@@ -775,6 +816,8 @@ class Game {
 
     this.player.reset();
     this.weapon.reset();
+    this.weapon.reloadSpeed = 1;
+    this.energyTimer = 0;
     this.weaponShown = this.weapon.current;
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.enemies.reset();

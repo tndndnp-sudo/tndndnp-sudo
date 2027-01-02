@@ -61,9 +61,13 @@ export class UI {
     this.layoutBtn = $('layoutBtn');
 
     // оружие, fps, обновления
+    this.buffPill = $('buffPill');
+    this.knifeSkinsHost = $('knifeSkins');
+    this.knifeSkinBtn = $('knifeSkinBtn');
     this.weaponChip = $('weaponChip');
     this.weaponName = $('weaponName');
     this.weaponSwapHud = $('weaponSwapHud');
+    this.knifeSwatches = this.knifeSkinsHost ? Array.from(this.knifeSkinsHost.querySelectorAll('.swatch')) : [];
     this.fpsCounter = $('fpsCounter');
     this.fpsToggle = $('fpsToggle');
     this.autoQualityBtn = $('autoQualityBtn');
@@ -112,6 +116,7 @@ export class UI {
     this.onButtonsScale = null;
     this.onLayoutOpen = null;
     this.onWeaponSwap = null;
+    this.onKnifeSkin = null;
     this.onFpsToggle = null;
     this.onAutoQuality = null;
     this.onCheckUpdate = null;
@@ -202,6 +207,18 @@ export class UI {
       this.weaponSwapHud.addEventListener('click', (e) => {
         e.preventDefault();
         if (this.onWeaponSwap) this.onWeaponSwap();
+      });
+    }
+
+    for (const swatch of this.knifeSwatches) {
+      swatch.addEventListener('click', () => {
+        if (this.onKnifeSkin) this.onKnifeSkin(swatch.dataset.knifeSkin);
+      });
+    }
+
+    if (this.knifeSkinBtn) {
+      this.knifeSkinBtn.addEventListener('click', () => {
+        if (this.onKnifeSkin) this.onKnifeSkin();
       });
     }
 
@@ -324,6 +341,14 @@ export class UI {
   }
 
   // ---------------- оружие / fps / обновления ----------------
+
+  /** Активный скин ножа: подсвечивает выбранный кружок и подпись кнопки. */
+  setKnifeSkin(key, label) {
+    for (const swatch of this.knifeSwatches) {
+      swatch.classList.toggle('active', swatch.dataset.knifeSkin === key);
+    }
+    if (this.knifeSkinBtn && label) this.knifeSkinBtn.textContent = `СКИН: ${label.toUpperCase()} · K`;
+  }
 
   setWeapon(name, isMelee) {
     if (this.weaponName) this.weaponName.textContent = name;
@@ -540,6 +565,16 @@ export class UI {
       if (this.ammoMax) this.ammoMax.textContent = melee ? '' : `/ ${state.magSize}`;
       if (this.ammoBar) this.ammoBar.style.width = melee ? '100%' : `${(state.ammo / state.magSize) * 100}%`;
       if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', !melee && state.ammo === 0);
+    }
+
+    const buffTime = Math.max(0, state.buffTime || 0);
+    const buffLabel = buffTime > 0 ? `ЭНЕРГЕТИК ${Math.ceil(buffTime)}с` : '';
+    if (cache.buff !== buffLabel) {
+      cache.buff = buffLabel;
+      if (this.buffPill) {
+        this.buffPill.textContent = buffLabel;
+        this.buffPill.classList.toggle('is-hidden', !buffLabel);
+      }
     }
 
     if (cache.reloadHint !== state.showReloadHint) {

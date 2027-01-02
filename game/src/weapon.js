@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { buildButterflyKnife, knifeSkin, KNIFE_SKINS } from './models/knife.js';
+import { settings } from './config.js';
 import { CONFIG, clamp } from './config.js';
 
 const W = CONFIG.weapon;
@@ -26,6 +28,8 @@ export class WeaponSystem {
     this.reloading = false;
     this.reloadTimer = 0;
     this.reloadSoundPlayed = false;
+    // 1 — обычная перезарядка, меньше 1 — ускоренная энергетиком
+    this.reloadSpeed = 1;
     this.spread = W.baseSpread;
     this.emptyClicked = false;
 
@@ -130,25 +134,63 @@ export class WeaponSystem {
     this.camera.add(root);
     this.models.knife = root;
 
-    const blade = new THREE.MeshStandardMaterial({ color: 0x8f9bb3, roughness: 0.25, metalness: 0.75 });
-    const grip = new THREE.MeshStandardMaterial({ color: 0x1a1f2b, roughness: 0.9, metalness: 0.1 });
-    const edge = new THREE.MeshBasicMaterial({ color: 0xa8fdff });
-    const accent = new THREE.MeshBasicMaterial({ color: 0xff5fa2 });
-
-    this.addPart(root, new THREE.BoxGeometry(0.048, 0.15, 0.075), grip, 0, -0.11, 0.06, 0.18);
-    this.addPart(root, new THREE.BoxGeometry(0.03, 0.028, 0.05), accent, 0, -0.03, 0.06);
-    this.addPart(root, new THREE.BoxGeometry(0.115, 0.022, 0.06), grip, 0, -0.008, 0.02);
-    // клинок
-    this.addPart(root, new THREE.BoxGeometry(0.024, 0.062, 0.4), blade, 0, 0.008, -0.19);
-    this.addPart(root, new THREE.BoxGeometry(0.008, 0.02, 0.4), edge, 0, -0.024, -0.19);
-    this.addPart(root, new THREE.ConeGeometry(0.031, 0.1, 4), blade, 0, 0.008, -0.43, Math.PI / 2, 0, Math.PI / 4);
-    this.addPart(root, new THREE.BoxGeometry(0.01, 0.012, 0.36), accent, 0.014, 0.038, -0.18);
+    this.applyKnifeSkin(settings.knifeSkin, root);
 
     const viewLight = new THREE.PointLight(0xd8f6ff, 0.9, 2.4, 2);
     viewLight.position.set(0.1, 0.25, 0.3);
     root.add(viewLight);
 
     this.models.knife.userData.baseRotation = root.rotation.clone();
+  }
+
+  /** Пересобирает нож-бабочку в выбранном скине. */
+  applyKnifeSkin(skinKey = 'steel', root = this.models.knife) {
+    if (!root) return null;
+    if (this.knifeModel) {
+      root.remove(this.knifeModel);
+      this.knifeModel.traverse((node) => {
+        if (!node.material) return;
+        const list = Array.isArray(node.material) ? node.material : [node.material];
+        for (const m of list) {
+          if (m.userData && m.userData.shared) continue;
+          m.dispose();
+        }
+      });
+    }
+    this.knifeSkin = knifeSkin(skinKey).key;
+    const model = buildButterflyKnife(this.knifeSkin);
+    root.add(model);
+    this.knifeModel = model;
+    this.knifeFlip = 0;
+    return model;
+  }
+
+  /** Смена скина ножа из настроек — применяется сразу. */
+  setKnifeSkin(skinKey) {
+    if (this.knifeModel && skinKey === this.knifeSkin) return this.knifeSkin;
+    this.applyKnifeSkin(skinKey);
+    return this.knifeSkin;
+  }
+
+  get knifeSkinLabel() {
+    return knifeSkin(this.knifeSkin).label;
+  }
+
+  /**
+   * Анимация рукоятей бабочки: на замахе они «раскрываются».
+   * @param {number} dt
+   */
+  updateKnifeAnimation(dt) {
+    const model = this.knifeModel;
+    if (!model || !model.userData.handles) return;
+    this.knifeFlip = Math.max(0, (this.knifeFlip || 0) - dt * 2.6);
+    const [handleA, handleB] = model.userData.handles;
+    const [baseA, baseB] = model.userData.baseHandles;
+    const swing = Math.sin(this.knifeFlip * Math.PI);
+    handleA.rotation.x = baseA.x + swing * 1.35;
+    handleB.rotation.x = baseB.x - swing * 1.35;
+    handleA.rotation.z = baseA.z + swing * 0.25;
+    handleB.rotation.z = baseB.z - swing * 0.25;
   }
 
   updateVisibility() {
@@ -171,8 +213,12 @@ export class WeaponSystem {
     return this.isMelee ? 'НОЖ' : 'АВТОМАТ';
   }
 
+  get reloadDuration() {
+    return W.reloadTime / (this.reloadSpeed || 1);
+  }
+
   get reloadProgress() {
-    return this.reloading ? clamp(this.reloadTimer / W.reloadTime, 0, 1) : 0;
+    return this.reloading ? clamp(this.reloadTimer / this.reloadDuration, 0, 1) : 0;
   }
 
   get muzzleWorld() {
@@ -238,6 +284,7 @@ export class WeaponSystem {
       this.cooldown = K.fireInterval;
       this.swingTimer = 0.32;
       this.kick = 0.6;
+      this.knifeFlip = 1;
       if (this.audio) this.audio.slash();
       return { type: 'melee' };
     }
@@ -296,7 +343,7 @@ export class WeaponSystem {
     let reloadDip = 0;
     if (this.reloading) {
       this.reloadTimer += dt;
-      const t = clamp(this.reloadTimer / W.reloadTime, 0, 1);
+      const t = clamp(this.reloadTimer / this.reloadDuration, 0, 1);
       reloadDip = Math.sin(t * Math.PI);
       if (!this.reloadSoundPlayed && t > 0.55) {
         this.reloadSoundPlayed = true;
@@ -373,6 +420,7 @@ export class WeaponSystem {
         // лёгкий «вдох» в покое
         model.rotation.z = baseRot.z + Math.sin(this.time * 1.8) * 0.02;
       }
+      this.updateKnifeAnimation(dt);
     }
   }
 }
