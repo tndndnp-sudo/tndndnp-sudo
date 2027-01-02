@@ -71,6 +71,13 @@ function strikeAngle(t) {
   return -0.08 + 0.2 * ((t - 0.58) / 0.42);
 }
 
+/** Доворот кисти: в замахе оружие поднимается клинком вверх, на ударе рубит вниз. */
+function strikeWrist(t) {
+  if (t < 0.42) return 1.33 * (t / 0.42);
+  if (t < 0.58) return 1.33 + 0.75 * ((t - 0.42) / 0.16);
+  return 2.08 * (1 - (t - 0.58) / 0.42);
+}
+
 // ------------------------------------------------------------------ персонажи
 
 function buildEnemySubject(type, ctx) {
@@ -105,8 +112,11 @@ function buildEnemySubject(type, ctx) {
     for (let i = 0; i < enemy.knees.length; i++) {
       const phase = enemy.walkPhase + i * Math.PI;
       const bend = walking ? Math.max(0, -Math.sin(phase - 0.5)) * 1.05 : 0.04;
+      const hip = enemy.legs[i] ? enemy.legs[i].rotation.x : 0;
       enemy.knees[i].rotation.x = bend;
-      if (enemy.ankles[i]) enemy.ankles[i].rotation.x = -bend * 0.55;
+      // ступня остаётся ровной: гасим наклон бедра и колена, иначе носок
+      // уходит под пол на середине шага
+      if (enemy.ankles[i]) enemy.ankles[i].rotation.x = -(hip + bend) * 0.92;
     }
 
     // руки висят у бедра: выше локтя ничего не поднимается
@@ -130,6 +140,9 @@ function buildEnemySubject(type, ctx) {
         weaponArm.rotation.z = 0;
       }
       if (enemy.elbows.length > 1) enemy.elbows[0].rotation.x = 0.35;
+      if (enemy.weapon && enemy.hands && enemy.hands.length) {
+        enemy.hands[enemy.hands.length - 1].rotation.x = strikeWrist(attackClock);
+      }
     } else {
       attackClock = 0;
     }
@@ -169,8 +182,10 @@ function buildEnemySubject(type, ctx) {
       knees: enemy.knees,
       elbows: enemy.elbows,
       ankles: enemy.ankles,
+      hands: enemy.hands || [],
       body: enemy.group,
       spinners: enemy.spinners,
+      weapon: enemy.weapon || null,
     },
     info,
     update,

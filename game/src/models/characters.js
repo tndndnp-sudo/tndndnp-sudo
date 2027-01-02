@@ -161,10 +161,10 @@ const SKINWALKER_PARTS = [
 const REAPER_PARTS = [
   // балахон
   { shape: 'cone', size: [0.78, 1.55, 0.78], pos: [0, 0.86, 0], color: 0x15131f, tint: 'body', shadow: true, segments: 28 },
-  { shape: 'cone', size: [0.2, 0.5, 0.2], pos: [-0.24, 0.24, 0.16], rot: [186, 0, 0], color: 0x15131f, texture: 'cloth' },
-  { shape: 'cone', size: [0.22, 0.62, 0.22], pos: [0.14, 0.3, 0.22], rot: [190, 0, 8], color: 0x15131f, texture: 'cloth' },
-  { shape: 'cone', size: [0.18, 0.44, 0.18], pos: [0.3, 0.22, -0.12], rot: [182, 0, -6], color: 0x15131f, texture: 'cloth' },
-  { shape: 'cone', size: [0.2, 0.52, 0.2], pos: [-0.3, 0.26, -0.18], rot: [188, 0, 4], color: 0x15131f, texture: 'cloth' },
+  { shape: 'cone', size: [0.2, 0.5, 0.2], pos: [-0.24, 0.38, 0.16], rot: [186, 0, 0], color: 0x15131f, texture: 'cloth' },
+  { shape: 'cone', size: [0.22, 0.62, 0.22], pos: [0.14, 0.44, 0.22], rot: [190, 0, 8], color: 0x15131f, texture: 'cloth' },
+  { shape: 'cone', size: [0.18, 0.44, 0.18], pos: [0.3, 0.36, -0.12], rot: [182, 0, -6], color: 0x15131f, texture: 'cloth' },
+  { shape: 'cone', size: [0.2, 0.52, 0.2], pos: [-0.3, 0.4, -0.18], rot: [188, 0, 4], color: 0x15131f, texture: 'cloth' },
 
   // плечи и грудь
   { shape: 'box', size: [0.52, 0.42, 0.4], pos: [0, 1.62, 0], color: 0x1a1826, texture: 'cloth' },

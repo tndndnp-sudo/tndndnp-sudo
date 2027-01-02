@@ -401,7 +401,8 @@ export function buildWorld(scene, options = {}) {
     sun.shadow.camera.bottom = -half - 4;
     sun.shadow.camera.near = 2;
     sun.shadow.camera.far = 80;
-    sun.shadow.bias = -0.0006;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.035;
     sun.shadow.normalBias = 0.03;
   }
   scene.add(sun);

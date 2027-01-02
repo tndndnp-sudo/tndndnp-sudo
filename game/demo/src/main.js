@@ -30,14 +30,15 @@ scene.add(new THREE.HemisphereLight(0x9fb4ff, 0x0a0a12, 0.75));
 const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
 keyLight.position.set(3.6, 6.4, 4.4);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.left = -7;
 keyLight.shadow.camera.right = 7;
 keyLight.shadow.camera.top = 9;
 keyLight.shadow.camera.bottom = -3;
 keyLight.shadow.camera.near = 0.5;
 keyLight.shadow.camera.far = 26;
-keyLight.shadow.bias = -0.0006;
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.02;
 scene.add(keyLight);
 scene.add(keyLight.target);
 

@@ -79,12 +79,23 @@ const STRIKE_TIME = 0.55;
  * удар сверху, а не прямой выброс, от которого он казался пинком.
  */
 function strikeBend(t) {
-  // замах: предплечье поднимается почти до уровня головы
+  // замах: предплечье поднимается, плечо при этом не двигается
   if (t < 0.42) return 0.12 - 2.05 * (t / 0.42);
   // удар: сверху вниз, к опущенной руке
   if (t < 0.58) return -1.93 + 1.85 * ((t - 0.42) / 0.16);
   // возврат в стойку
   return -0.08 + 0.2 * ((t - 0.58) / 0.42);
+}
+
+/**
+ * Доворот кисти: оружие в замахе уходит клинком вверх (поднимается выше
+ * локтя), а на ударе проносится вперёд-вниз. Плечо и локоть в пространстве
+ * при этом не меняются — работает только кисть.
+ */
+function strikeWrist(t) {
+  if (t < 0.42) return 1.33 * (t / 0.42);
+  if (t < 0.58) return 1.33 + 0.75 * ((t - 0.42) / 0.16);
+  return 2.08 * (1 - (t - 0.58) / 0.42);
 }
 
 const tmpV = new THREE.Vector3();
@@ -189,6 +200,7 @@ class Enemy {
       this.hands = extra.hands;
       this.spinners = extra.spinners;
       this.modelHeight = extra.height;
+      this.weapon = extra.weapon || null;
     } else if (this.type === 'drone') {
       part('drone-body', () => new THREE.IcosahedronGeometry(0.42, 2), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
       part('drone-eye', () => new THREE.SphereGeometry(0.12, 20, 14), this.eyeMat, 0, def.centerY, 0.34);
@@ -250,7 +262,13 @@ class Enemy {
         knee.position.set(0, -0.36, 0);
         legPivot.add(knee);
         part('brute-shin', () => new THREE.CylinderGeometry(0.125, 0.115, 0.3, 18), this.bodyMat, 0, -0.15, 0, knee, 0, 0, 0, true);
-        part('brute-foot', () => new THREE.BoxGeometry(0.3, 0.1, 0.42), this.bodyMat, 0, -0.25, 0.06, knee);
+        // ступня на отдельном шарнире: анимация держит её ровно,
+        // иначе на шаге носок уходит под пол
+        const ankle = new THREE.Group();
+        ankle.position.set(0, -0.3, 0);
+        knee.add(ankle);
+        this.ankles.push(ankle);
+        part('brute-foot', () => new THREE.BoxGeometry(0.3, 0.1, 0.42), this.bodyMat, 0, 0.05, 0.06, ankle);
         this.knees.push(knee);
       }
     }
@@ -471,8 +489,11 @@ class Enemy {
         for (let i = 0; i < this.knees.length; i++) {
           const phase = this.walkPhase + i * Math.PI;
           const bend = Math.max(0, -Math.sin(phase - 0.5)) * 1.05 * speedRatio;
+          const hip = this.legs[i] ? this.legs[i].rotation.x : 0;
           this.knees[i].rotation.x = bend;
-          if (this.ankles[i]) this.ankles[i].rotation.x = -bend * 0.55;
+          // ступня держится ровно: компенсируем наклон бедра и колена,
+          // иначе носок проваливается под пол в середине шага
+          if (this.ankles[i]) this.ankles[i].rotation.x = -(hip + bend) * 0.92;
         }
       }
       if (this.def.flying && this.arms.length) {
@@ -502,6 +523,10 @@ class Enemy {
       if (shoulder) {
         shoulder.rotation.x = -0.06;
         shoulder.rotation.z = 0;
+      }
+      // кисть доворачивает оружие: клинок в замахе над локтем, на ударе снизу вперёд
+      if (this.weapon && this.hands.length) {
+        this.hands[this.hands.length - 1].rotation.x = strikeWrist(t);
       }
     }
 

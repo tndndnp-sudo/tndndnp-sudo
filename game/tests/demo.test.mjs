@@ -150,6 +150,55 @@ check(
   kneeAmplitude.map((value) => value.toFixed(2)).join(', '),
 );
 
+// стопы не проваливаются под пол и оружие в замахе поднимается выше локтя
+const floorRows = [];
+const weaponRows = [];
+for (const { item, view } of enemyViews) {
+  const root = view.root;
+  const rig = view.rig;
+  const floor = new THREE.Box3();
+  state.mode = 'walk';
+  let minY = 9;
+  for (let i = 0; i < 60; i++) {
+    state.time += 1 / 60;
+    view.update(1 / 60, state);
+    root.updateMatrixWorld(true);
+    minY = Math.min(minY, floor.setFromObject(root).min.y);
+  }
+  if (!rig.legs.length) continue;
+  floorRows.push({ id: item.id, minY });
+}
+check(
+  'на шаге модель не уходит под пол',
+  floorRows.every((row) => row.minY > -0.03),
+  floorRows.map((row) => `${row.id.split(':')[1]} ${row.minY.toFixed(3)}`).join(', '),
+);
+
+state.mode = 'attack';
+for (const { item, view } of enemyViews) {
+  const rig = view.rig;
+  if (!rig.weapon || !rig.hands.length) continue;
+  const hand = rig.hands[rig.hands.length - 1];
+  const box = new THREE.Box3();
+  let top = -9;
+  let elbowY = 0;
+  const elbowPos = new THREE.Vector3();
+  for (let i = 0; i < 60; i++) {
+    state.time += 1 / 60;
+    view.update(1 / 60, state);
+    view.root.updateMatrixWorld(true);
+    top = Math.max(top, box.setFromObject(hand).max.y);
+    hand.parent.getWorldPosition(elbowPos);
+    elbowY = Math.max(elbowY, elbowPos.y);
+  }
+  weaponRows.push({ id: item.id, top, elbowY });
+}
+check(
+  'в замахе оружие уходит выше локтя',
+  weaponRows.length >= 2 && weaponRows.every((row) => row.top > row.elbowY + 0.8),
+  weaponRows.map((row) => `${row.id.split(':')[1]}: оружие ${row.top.toFixed(2)} локоть ${row.elbowY.toFixed(2)}`).join(', '),
+);
+
 state.mode = 'idle';
 state.flash = 1;
 for (const { view } of enemyViews) step(view, 6);

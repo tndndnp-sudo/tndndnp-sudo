@@ -51,7 +51,7 @@ const QUALITY = {
     antialias: true,
     density: 1,
     densityMax: 1500,
-    shadowSize: 1024,
+    shadowSize: 2048,
   },
 };
 
