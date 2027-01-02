@@ -73,11 +73,15 @@ const LOD_DISTANCE = 24;
 // длительность замаха-удара: рука отводится в локте и резко выпрямляется
 const STRIKE_TIME = 0.55;
 
-/** Изгиб локтя на замахе: назад → вперёд → возврат. */
+/**
+ * Изгиб локтя на замахе. Плечо при этом не поднимается: рука висит вниз,
+ * предплечье отводится назад и резко выносится вперёд — как прямой пинок,
+ * только рукой.
+ */
 function strikeBend(t) {
-  if (t < 0.45) return 1.5 * (t / 0.45);
-  if (t < 0.62) return 1.5 - 2.1 * ((t - 0.45) / 0.17);
-  return -0.55 * (1 - (t - 0.62) / 0.38);
+  if (t < 0.45) return 0.12 + 1.15 * (t / 0.45);
+  if (t < 0.62) return 1.27 - 2.65 * ((t - 0.45) / 0.17);
+  return -1.38 * (1 - (t - 0.62) / 0.38);
 }
 
 const tmpV = new THREE.Vector3();
@@ -449,7 +453,8 @@ class Enemy {
       // «дыхание» при ходьбе у тяжёлого
       if (!this.def.flying && this.arms.length) {
         for (let i = 0; i < this.arms.length; i++) {
-          this.arms[i].rotation.x = -Math.sin(this.walkPhase + i * Math.PI) * 0.5 * speedRatio;
+          // амплитуда небольшая: рука качается у бедра, а не задирается выше локтя
+          this.arms[i].rotation.x = -Math.sin(this.walkPhase + i * Math.PI) * 0.26 * speedRatio;
         }
         for (let i = 0; i < this.elbows.length; i++) {
           this.elbows[i].rotation.x = 0.14 + Math.abs(Math.sin(this.walkPhase + i * Math.PI)) * 0.22 * speedRatio;
@@ -489,8 +494,12 @@ class Enemy {
       const t = 1 - this.strikeTimer / STRIKE_TIME;
       const bend = strikeBend(t);
       for (const elbow of this.elbows) elbow.rotation.x = bend;
+      // плечо не поднимаем: рука остаётся опущенной, вынос делает предплечье
       const shoulder = this.arms[this.arms.length - 1];
-      if (shoulder) shoulder.rotation.x = -0.3 - Math.sin(t * Math.PI) * 0.3;
+      if (shoulder) {
+        shoulder.rotation.x = -0.06;
+        shoulder.rotation.z = 0;
+      }
     }
 
     // вспышка от попадания

@@ -659,6 +659,26 @@ if (walker) {
   check('скинволкер догоняет и наносит урон', player.health < 100, `hp=${Math.round(player.health)}`);
 }
 
+// удар: работает предплечье, плечо остаётся опущенным
+if (walker && walker.elbows.length) {
+  const strikeArm = walker.arms[walker.arms.length - 1];
+  const strikeElbow = walker.elbows[walker.elbows.length - 1];
+  let elbowSwing = 0;
+  let shoulderMax = 0;
+  walker.strikeTimer = 0.55;
+  for (let i = 0; i < 40; i++) {
+    t += 1 / 60;
+    enemies.update(1 / 60, player, camera, t);
+    elbowSwing = Math.max(elbowSwing, Math.abs(strikeElbow.rotation.x));
+    shoulderMax = Math.max(shoulderMax, Math.abs(strikeArm.rotation.x));
+  }
+  check(
+    'удар идёт предплечьем, выше локтя рука не поднимается',
+    elbowSwing > 1.1 && shoulderMax < 0.4,
+    `локоть ${elbowSwing.toFixed(2)}, плечо ${shoulderMax.toFixed(2)}`,
+  );
+}
+
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL'));
 console.log(`\nитого: ${results.length - failed.length}/${results.length} проверок пройдено`);
