@@ -70,6 +70,16 @@ export const ENEMY_TYPES = {
 // дальше этого расстояния анимация врага считается через кадр (экономия CPU без видимой разницы)
 const LOD_DISTANCE = 24;
 
+// длительность замаха-удара: рука отводится в локте и резко выпрямляется
+const STRIKE_TIME = 0.55;
+
+/** Изгиб локтя на замахе: назад → вперёд → возврат. */
+function strikeBend(t) {
+  if (t < 0.45) return 1.5 * (t / 0.45);
+  if (t < 0.62) return 1.5 - 2.1 * ((t - 0.45) / 0.17);
+  return -0.55 * (1 - (t - 0.62) / 0.38);
+}
+
 const tmpV = new THREE.Vector3();
 const tmpV2 = new THREE.Vector3();
 
@@ -105,6 +115,7 @@ class Enemy {
     this.phase = Math.random() * Math.PI * 2;
     this.attackCooldown = 0.7 + Math.random() * 0.9;
     this.charge = 0;
+    this.strikeTimer = 0;
     this.flashTimer = 0;
     this.spawnTimer = 0.4;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1;
@@ -129,6 +140,10 @@ class Enemy {
 
     this.legs = [];
     this.arms = [];
+    this.knees = [];
+    this.elbows = [];
+    this.ankles = [];
+    this.hands = [];
     this.spinners = [];
     this.walkPhase = Math.random() * Math.PI * 2;
     this.frameParity = false;
@@ -161,27 +176,31 @@ class Enemy {
     if (extra) {
       this.legs = extra.legs;
       this.arms = extra.arms;
+      this.knees = extra.knees;
+      this.elbows = extra.elbows;
+      this.ankles = extra.ankles;
+      this.hands = extra.hands;
       this.spinners = extra.spinners;
       this.modelHeight = extra.height;
     } else if (this.type === 'drone') {
-      part('drone-body', () => new THREE.IcosahedronGeometry(0.42, 0), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
-      part('drone-eye', () => new THREE.SphereGeometry(0.12, 10, 8), this.eyeMat, 0, def.centerY, 0.34);
-      part('drone-halo', () => new THREE.TorusGeometry(0.52, 0.026, 6, 18), this.accentMat, 0, def.centerY, 0, group, Math.PI / 2);
+      part('drone-body', () => new THREE.IcosahedronGeometry(0.42, 2), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
+      part('drone-eye', () => new THREE.SphereGeometry(0.12, 20, 14), this.eyeMat, 0, def.centerY, 0.34);
+      part('drone-halo', () => new THREE.TorusGeometry(0.52, 0.026, 12, 36), this.accentMat, 0, def.centerY, 0, group, Math.PI / 2);
 
       for (const side of [-1, 1]) {
         part('drone-arm', () => new THREE.BoxGeometry(0.3, 0.05, 0.06), this.bodyMat, side * 0.44, def.centerY + 0.1, 0);
         this.spinners.push(
-          part('drone-rotor', () => new THREE.TorusGeometry(0.16, 0.022, 5, 12), this.accentMat, side * 0.6, def.centerY + 0.16, 0, group, Math.PI / 2),
+          part('drone-rotor', () => new THREE.TorusGeometry(0.16, 0.022, 10, 26), this.accentMat, side * 0.6, def.centerY + 0.16, 0, group, Math.PI / 2),
         );
       }
     } else if (this.type === 'shooter') {
-      part('shooter-body', () => new THREE.IcosahedronGeometry(0.46, 0), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
+      part('shooter-body', () => new THREE.IcosahedronGeometry(0.46, 2), this.bodyMat, 0, def.centerY, 0, group, 0, 0, 0, true);
       part('shooter-visor', () => new THREE.BoxGeometry(0.34, 0.09, 0.07), this.eyeMat, 0, def.centerY + 0.06, 0.4);
-      part('shooter-crown', () => new THREE.TorusGeometry(0.44, 0.03, 6, 20), this.accentMat, 0, def.centerY + 0.24, 0, group, Math.PI / 2.3);
+      part('shooter-crown', () => new THREE.TorusGeometry(0.44, 0.03, 12, 36), this.accentMat, 0, def.centerY + 0.24, 0, group, Math.PI / 2.3);
 
       for (const side of [-1, 1]) {
-        part('shooter-pod', () => new THREE.CylinderGeometry(0.1, 0.12, 0.34, 8), this.bodyMat, side * 0.46, def.centerY - 0.12, 0.16, group, Math.PI / 2);
-        part('shooter-tip', () => new THREE.SphereGeometry(0.07, 8, 6), this.accentMat, side * 0.46, def.centerY - 0.12, 0.34);
+        part('shooter-pod', () => new THREE.CylinderGeometry(0.1, 0.12, 0.34, 18), this.bodyMat, side * 0.46, def.centerY - 0.12, 0.16, group, Math.PI / 2);
+        part('shooter-tip', () => new THREE.SphereGeometry(0.07, 16, 12), this.accentMat, side * 0.46, def.centerY - 0.12, 0.34);
         // «плавники», которыми стрелок машет при полёте
         const fin = new THREE.Group();
         fin.position.set(side * 0.5, def.centerY + 0.05, -0.1);
@@ -190,26 +209,42 @@ class Enemy {
         this.arms.push(fin);
       }
     } else {
-      // Тяжёлый: руки и ноги на пивотах, чтобы шагать
-      part('brute-torso', () => new THREE.BoxGeometry(1.0, 1.0, 0.72), this.bodyMat, 0, 1.15, 0, group, 0, 0, 0, true);
-      part('brute-chest', () => new THREE.BoxGeometry(0.42, 0.42, 0.06), this.accentMat, 0, 1.24, 0.37);
-      part('brute-head', () => new THREE.BoxGeometry(0.46, 0.4, 0.44), this.bodyMat, 0, 1.86, 0, group, 0, 0, 0, true);
-      part('brute-visor', () => new THREE.BoxGeometry(0.34, 0.08, 0.06), this.eyeMat, 0, 1.9, 0.23);
+      // Тяжёлый: округлый корпус, а руки и ноги — из двух сегментов с локтем и коленом
+      part('brute-torso', () => new THREE.CapsuleGeometry(0.5, 0.02, 8, 22), this.bodyMat, 0, 1.15, 0, group, 0, 0, 0, true);
+      part('brute-chest', () => new THREE.CylinderGeometry(0.2, 0.2, 0.14, 20), this.accentMat, 0, 1.24, 0.34, group, Math.PI / 2);
+      part('brute-head', () => new THREE.IcosahedronGeometry(0.24, 2), this.bodyMat, 0, 1.86, 0, group, 0, 0, 0, true);
+      part('brute-visor', () => new THREE.BoxGeometry(0.3, 0.07, 0.05), this.eyeMat, 0, 1.88, 0.21);
 
       for (const side of [-1, 1]) {
-        part('brute-shoulder', () => new THREE.BoxGeometry(0.34, 0.34, 0.42), this.bodyMat, side * 0.66, 1.5, 0);
+        part('brute-shoulder', () => new THREE.SphereGeometry(0.17, 20, 14), this.bodyMat, side * 0.62, 1.48, 0);
 
+        // рука: плечо → локоть → предплечье с кулаком
         const armPivot = new THREE.Group();
-        armPivot.position.set(side * 0.7, 1.5, 0.02);
+        armPivot.position.set(side * 0.7, 1.46, 0.02);
         group.add(armPivot);
-        part('brute-arm', () => new THREE.BoxGeometry(0.26, 0.78, 0.28), this.bodyMat, 0, -0.36, 0, armPivot, 0, 0, 0, true);
+        part('brute-arm', () => new THREE.CylinderGeometry(0.13, 0.12, 0.4, 18), this.bodyMat, 0, -0.2, 0, armPivot, 0, 0, 0, true);
         this.arms.push(armPivot);
 
+        const elbow = new THREE.Group();
+        elbow.position.set(0, -0.4, 0);
+        armPivot.add(elbow);
+        part('brute-forearm', () => new THREE.CylinderGeometry(0.115, 0.105, 0.38, 18), this.bodyMat, 0, -0.19, 0, elbow, 0, 0, 0, true);
+        part('brute-fist', () => new THREE.IcosahedronGeometry(0.16, 1), this.bodyMat, 0, -0.46, 0, elbow);
+        this.elbows.push(elbow);
+
+        // нога: бедро → колено → голень с ботинком
         const legPivot = new THREE.Group();
         legPivot.position.set(side * 0.26, 0.68, 0);
         group.add(legPivot);
-        part('brute-leg', () => new THREE.BoxGeometry(0.28, 0.66, 0.3), this.bodyMat, 0, -0.33, 0, legPivot, 0, 0, 0, true);
+        part('brute-thigh', () => new THREE.CylinderGeometry(0.15, 0.13, 0.36, 18), this.bodyMat, 0, -0.18, 0, legPivot, 0, 0, 0, true);
         this.legs.push(legPivot);
+
+        const knee = new THREE.Group();
+        knee.position.set(0, -0.36, 0);
+        legPivot.add(knee);
+        part('brute-shin', () => new THREE.CylinderGeometry(0.125, 0.115, 0.3, 18), this.bodyMat, 0, -0.15, 0, knee, 0, 0, 0, true);
+        part('brute-foot', () => new THREE.BoxGeometry(0.3, 0.1, 0.42), this.bodyMat, 0, -0.25, 0.06, knee);
+        this.knees.push(knee);
       }
     }
 
@@ -416,15 +451,28 @@ class Enemy {
         for (let i = 0; i < this.arms.length; i++) {
           this.arms[i].rotation.x = -Math.sin(this.walkPhase + i * Math.PI) * 0.5 * speedRatio;
         }
+        for (let i = 0; i < this.elbows.length; i++) {
+          this.elbows[i].rotation.x = 0.14 + Math.abs(Math.sin(this.walkPhase + i * Math.PI)) * 0.22 * speedRatio;
+        }
       }
       if (!this.def.flying && this.legs.length) {
         for (let i = 0; i < this.legs.length; i++) {
           this.legs[i].rotation.x = Math.sin(this.walkPhase + i * Math.PI) * 0.62 * speedRatio;
         }
+        // колено сгибается, когда нога идёт назад: походка с шагом, а не «на палках»
+        for (let i = 0; i < this.knees.length; i++) {
+          const phase = this.walkPhase + i * Math.PI;
+          const bend = Math.max(0, -Math.sin(phase - 0.5)) * 1.05 * speedRatio;
+          this.knees[i].rotation.x = bend;
+          if (this.ankles[i]) this.ankles[i].rotation.x = -bend * 0.55;
+        }
       }
       if (this.def.flying && this.arms.length) {
         for (let i = 0; i < this.arms.length; i++) {
           this.arms[i].rotation.x = Math.sin(this.walkPhase * 1.4 + i * Math.PI) * 0.12;
+        }
+        for (let i = 0; i < this.elbows.length; i++) {
+          this.elbows[i].rotation.x = 0.18 + Math.sin(this.walkPhase * 1.2 + i) * 0.08;
         }
       }
 
@@ -433,6 +481,16 @@ class Enemy {
           this.spinners[i].rotation.z += dt * (6 + i * 3);
         }
       }
+    }
+
+    // удар: рука отводится назад в локте и резко выпрямляется вперёд
+    if (this.strikeTimer > 0) {
+      this.strikeTimer = Math.max(0, this.strikeTimer - dt);
+      const t = 1 - this.strikeTimer / STRIKE_TIME;
+      const bend = strikeBend(t);
+      for (const elbow of this.elbows) elbow.rotation.x = bend;
+      const shoulder = this.arms[this.arms.length - 1];
+      if (shoulder) shoulder.rotation.x = -0.3 - Math.sin(t * Math.PI) * 0.3;
     }
 
     // вспышка от попадания
@@ -472,6 +530,7 @@ class Enemy {
       const contact = this.radius + CONFIG.player.radius + (this.def.reach == null ? 0.32 : this.def.reach);
       if (dist < contact && this.attackCooldown <= 0) {
         this.attackCooldown = this.def.attackInterval;
+        this.strikeTimer = STRIKE_TIME;
         ctx.damagePlayer(this.damage, dirX, dirZ);
         this.vel.x = -dirX * 3.5;
         this.vel.z = -dirZ * 3.5;

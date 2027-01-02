@@ -104,20 +104,47 @@ check(
   [...walkAmplitude.entries()].map(([id, value]) => `${id.split(':')[1]}:${value.toFixed(2)}`).join(', '),
 );
 
+// удар идёт в локте: плечо почти не двигается, локоть уводит руку назад и вперёд
 state.mode = 'attack';
-const armed = enemyViews.filter(({ item }) => item.id === 'enemy:reaper' || item.id === 'enemy:executioner');
-let attackMoved = true;
+const armed = enemyViews.filter(({ item }) => ['enemy:reaper', 'enemy:executioner', 'enemy:brute'].includes(item.id));
+const elbowRange = [];
 for (const { view } of armed) {
-  const arm = view.rig.arms[view.rig.arms.length - 1];
+  const elbow = view.rig.elbows[view.rig.elbows.length - 1];
+  const shoulder = view.rig.arms[view.rig.arms.length - 1];
+  let min = 0;
+  let max = 0;
+  let shoulderMax = 0;
+  for (let i = 0; i < 60; i++) {
+    state.time += 1 / 60;
+    view.update(1 / 60, state);
+    min = Math.min(min, elbow.rotation.x);
+    max = Math.max(max, elbow.rotation.x);
+    shoulderMax = Math.max(shoulderMax, Math.abs(shoulder.rotation.x));
+  }
+  elbowRange.push({ swing: max - min, shoulder: shoulderMax });
+}
+check(
+  'удар делается в локте, а не поднятием руки',
+  elbowRange.every((row) => row.swing > 1.2 && row.shoulder < 0.8),
+  elbowRange.map((row) => `локоть ${row.swing.toFixed(2)}, плечо ${row.shoulder.toFixed(2)}`).join(' | '),
+);
+
+state.mode = 'walk';
+const kneeAmplitude = [];
+for (const { view } of enemyViews.filter(({ view }) => view.rig.knees.length)) {
   let max = 0;
   for (let i = 0; i < 40; i++) {
     state.time += 1 / 60;
     view.update(1 / 60, state);
-    max = Math.max(max, Math.abs(arm.rotation.x));
+    max = Math.max(max, Math.abs(view.rig.knees[0].rotation.x));
   }
-  if (max < 0.3) attackMoved = false;
+  kneeAmplitude.push(max);
 }
-check('у жнеца и палача замах оружием', attackMoved);
+check(
+  'шаг сгибает колено',
+  kneeAmplitude.length >= 2 && kneeAmplitude.every((value) => value > 0.5),
+  kneeAmplitude.map((value) => value.toFixed(2)).join(', '),
+);
 
 state.mode = 'idle';
 state.flash = 1;

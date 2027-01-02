@@ -557,9 +557,21 @@ check(
   Object.entries(ENEMY_TYPES).map(([type, def]) => `${type}:${def.texture}`).join(', '),
 );
 check(
-  'модели остаются низкополигональными',
-  EXTRA_TYPES.every((type) => countTris(built[type].holder) < 2000),
+  'модели сглажены, но укладываются в бюджет',
+  EXTRA_TYPES.every((type) => countTris(built[type].holder) > 3000 && countTris(built[type].holder) < 12000),
   EXTRA_TYPES.map((type) => `${type}:${countTris(built[type].holder)}`).join(', '),
+);
+check(
+  'у персонажей есть колени и локти',
+  (built.skinwalker.knees.length === 2 && built.skinwalker.elbows.length === 2) &&
+    (built.executioner.knees.length === 2 && built.executioner.elbows.length === 2) &&
+    built.reaper.elbows.length === 2,
+  EXTRA_TYPES.map((type) => `${type}: колени ${built[type].knees.length}, локти ${built[type].elbows.length}`).join(' | '),
+);
+check(
+  'оружие держится в кисти, а не на плече',
+  !!built.reaper.pivots.handR && built.reaper.pivots.handR.children.length > 0,
+  EXTRA_TYPES.map((type) => `${type}: кисть ${built[type].pivots.handR ? 'есть' : 'нет'}`).join(', '),
 );
 
 // нож-бабочка в скинах

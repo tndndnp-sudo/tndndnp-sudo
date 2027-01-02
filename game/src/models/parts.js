@@ -23,40 +23,55 @@ function geometryFor(part) {
     b,
     c,
     part.segments || '',
+    part.rings || '',
+    part.detail == null ? '' : part.detail,
     part.arc || '',
     part.taper == null ? '' : part.taper,
   ].join('|');
   const cached = GEO_CACHE.get(key);
   if (cached) return cached;
 
+  // Сглаженные модели: сегментов больше, чем в первой версии,
+  // но без фанатизма — на арене одновременно до девяти врагов.
   let geo;
   switch (part.shape) {
     case 'sphere':
-      geo = new THREE.SphereGeometry(a / 2, part.segments || 12, part.rings || 8);
+      geo = new THREE.SphereGeometry(a / 2, part.segments || 20, part.rings || 14);
       break;
     case 'icosa':
-      geo = new THREE.IcosahedronGeometry(a / 2, 0);
+      geo = new THREE.IcosahedronGeometry(a / 2, part.detail == null ? 2 : part.detail);
       break;
     case 'dodeca':
-      geo = new THREE.DodecahedronGeometry(a / 2, 0);
+      geo = new THREE.DodecahedronGeometry(a / 2, part.detail == null ? 1 : part.detail);
       break;
     case 'cylinder':
-      geo = new THREE.CylinderGeometry((a / 2) * (part.taper == null ? 1 : part.taper), a / 2, b, part.segments || 10);
+      geo = new THREE.CylinderGeometry(
+        (a / 2) * (part.taper == null ? 1 : part.taper),
+        a / 2,
+        b,
+        part.segments || 16,
+      );
       break;
     case 'cone':
-      geo = new THREE.ConeGeometry(a / 2, b, part.segments || 10);
+      geo = new THREE.ConeGeometry(a / 2, b, part.segments || 16, 1, false);
       break;
     case 'capsule':
-      geo = new THREE.CapsuleGeometry(a / 2, Math.max(0.02, b - a), 3, 8);
+      geo = new THREE.CapsuleGeometry(a / 2, Math.max(0.02, b - a), part.segments || 6, part.rings || 16);
       break;
     case 'torus':
-      geo = new THREE.TorusGeometry(a, Math.max(0.004, b), 6, part.segments || 16, part.arc == null ? Math.PI * 2 : part.arc);
+      geo = new THREE.TorusGeometry(
+        a,
+        Math.max(0.004, b),
+        part.segments || 12,
+        part.rings || 28,
+        part.arc == null ? Math.PI * 2 : part.arc,
+      );
       break;
     case 'plane':
-      geo = new THREE.PlaneGeometry(a, b);
+      geo = new THREE.PlaneGeometry(a, b, part.segments || 1, part.rings || 1);
       break;
     default:
-      geo = new THREE.BoxGeometry(a, b, Math.max(0.002, c));
+      geo = new THREE.BoxGeometry(a, b, Math.max(0.002, c), part.segments || 1, part.rings || 1, 1);
       break;
   }
   geo.userData.shared = true;
@@ -99,14 +114,32 @@ function materialFor(part, context) {
 }
 
 /**
+ * Скелет модели:
+ *   бедро (slot legL) → колено → голень (slot shinL) → ступня (attach ankleL)
+ *   плечо (slot armL) → локоть → предплечье (slot forearmL) → кисть (attach handL)
+ *
+ * Шарниры коленей и локтей вынесены отдельными группами, поэтому персонаж
+ * сгибает ногу в колене при шаге и бьёт в локте, а не «машет рукой от плеча».
+ */
+const HIP_JOINTS = { legL: 'kneeL', legR: 'kneeR', armL: 'elbowL', armR: 'elbowR' };
+const SEGMENT_JOINTS = { shinL: 'kneeL', shinR: 'kneeR', forearmL: 'elbowL', forearmR: 'elbowR' };
+const END_JOINTS = { kneeL: 'ankleL', kneeR: 'ankleR', elbowL: 'handL', elbowR: 'handR' };
+
+/**
  * Собирает модель из деталей.
  * @param {THREE.Group} parent куда добавлять
  * @param {Array} parts список деталей
  * @param {object} context { bodyMat, accentMat }
+ * @returns {{legs: Array, arms: Array, knees: Array, elbows: Array, ankles: Array, hands: Array,
+ *   spinners: Array, pivots: object, height: number}}
  */
 export function buildParts(parent, parts, context = {}) {
   const legs = [];
   const arms = [];
+  const knees = [];
+  const elbows = [];
+  const ankles = [];
+  const hands = [];
   const spinners = [];
   const pivots = {};
   let height = 0;
@@ -120,18 +153,58 @@ export function buildParts(parent, parts, context = {}) {
     mesh.castShadow = part.shadow !== false;
 
     const slot = part.slot || '';
-    const isLimb = slot === 'legL' || slot === 'legR' || slot === 'armL' || slot === 'armR';
+    const isHip = !!HIP_JOINTS[slot];
+    const isSegment = !!SEGMENT_JOINTS[slot];
 
-    if (isLimb) {
+    if (isHip) {
+      // плечо или бедро: шарнир в точке pos, деталь растёт вниз
       const pivot = new THREE.Group();
       pivot.position.set(pos[0], pos[1], pos[2]);
       parent.add(pivot);
-      // конечность растёт вниз от шарнира
       mesh.position.set(0, -size[1] / 2, 0);
       pivot.add(mesh);
       pivots[slot] = pivot;
-      if (slot === 'legL' || slot === 'legR') legs.push(pivot);
-      else arms.push(pivot);
+      const isLeg = slot === 'legL' || slot === 'legR';
+      (isLeg ? legs : arms).push(pivot);
+      height = Math.max(height, pos[1] + Math.max(size[0], size[1]) / 2);
+
+      if (part.joint !== false) {
+        const jointKey = HIP_JOINTS[slot];
+        const joint = new THREE.Group();
+        joint.position.set(0, -size[1], 0);
+        pivot.add(joint);
+        pivots[jointKey] = joint;
+        (isLeg ? knees : elbows).push(joint);
+
+        // ступня/кисть обычно появляются концом голени/предплечья,
+        // отдельная точка нужна только если сегмента нет вовсе
+        if (part.endJoint === true) {
+          const endKey = END_JOINTS[jointKey];
+          const end = new THREE.Group();
+          joint.add(end);
+          pivots[endKey] = end;
+          (isLeg ? ankles : hands).push(end);
+        }
+      }
+    } else if (isSegment) {
+      // голень или предплечье: висит на колене/локте
+      const jointKey = SEGMENT_JOINTS[slot];
+      const joint = pivots[jointKey] || parent;
+      const segment = new THREE.Group();
+      segment.position.set(0, 0, 0);
+      joint.add(segment);
+      mesh.position.set(0, -size[1] / 2, 0);
+      segment.add(mesh);
+      pivots[slot] = segment;
+
+      if (part.joint !== false) {
+        const endKey = END_JOINTS[jointKey];
+        const end = new THREE.Group();
+        end.position.set(0, -size[1], 0);
+        segment.add(end);
+        pivots[endKey] = end;
+        (endKey.startsWith('ankle') ? ankles : hands).push(end);
+      }
     } else if (part.attach && pivots[part.attach]) {
       mesh.position.set(pos[0], pos[1], pos[2]);
       pivots[part.attach].add(mesh);
@@ -140,14 +213,12 @@ export function buildParts(parent, parts, context = {}) {
       parent.add(mesh);
       if (slot === 'spin') spinners.push(mesh);
     }
-
-    height = Math.max(height, pos[1] + Math.max(size[0], size[1]) / 2);
   }
 
-  return { legs, arms, spinners, pivots, height };
+  return { legs, arms, knees, elbows, ankles, hands, spinners, pivots, height };
 }
 
-/** Общая геометрия по требованию (для оружия и предметов). */
+/** Геометрия из общего кэша: одинаковые детали не дублируются в памяти. */
 export function sharedGeometry(key, factory) {
   const cached = GEO_CACHE.get(key);
   if (cached) return cached;
@@ -157,7 +228,10 @@ export function sharedGeometry(key, factory) {
   return geo;
 }
 
-/** Материал нужного вида — с текстурой и свечением, если надо. */
+/**
+ * Материал «как в игре»: без карты окружения металличность выше ~0.55
+ * уводит меш в чёрный, поэтому значение подрезается.
+ */
 export function makeMaterial(options = {}) {
   const {
     color = 0xffffff,
@@ -177,7 +251,6 @@ export function makeMaterial(options = {}) {
   return new THREE.MeshStandardMaterial({
     color,
     map: texture ? getTexture(texture) : null,
-    // потолок металличности: без env map всё выше ~0.55 рендерится чёрным
     metalness: Math.min(metalness, 0.55),
     roughness,
     flatShading: true,

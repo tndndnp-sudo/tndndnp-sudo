@@ -61,11 +61,11 @@ export function countTriangles(root) {
   return Math.round(n);
 }
 
-/** Кривая замаха: медленно назад, резко вперёд, мягкий возврат. */
-function attackCurve(t) {
-  if (t < 0.42) return -1.35 * (t / 0.42);
-  if (t < 0.58) return -1.35 + 2.05 * ((t - 0.42) / 0.16);
-  return 0.7 * (1 - (t - 0.58) / 0.42);
+/** Кривая удара: рука уходит назад в локте, затем резко выпрямляется. */
+function strikeAngle(t) {
+  if (t < 0.42) return 1.5 * (t / 0.42);
+  if (t < 0.6) return 1.5 - 2.15 * ((t - 0.42) / 0.18);
+  return -0.65 * (1 - (t - 0.6) / 0.4);
 }
 
 // ------------------------------------------------------------------ персонажи
@@ -84,34 +84,49 @@ function buildEnemySubject(type, ctx) {
   root.add(enemy.group);
 
   const weaponArm = enemy.arms.length ? enemy.arms[enemy.arms.length - 1] : null;
-  let attackClock = 0;
+  const weaponElbow = enemy.elbows.length ? enemy.elbows[enemy.elbows.length - 1] : null;
   const soldier = !!weaponArm && type !== 'drone' && type !== 'shooter';
+  let attackClock = 0;
 
   const update = (dt, state) => {
     const rate = state.speed;
     const walking = state.mode === 'walk';
-    enemy.walkPhase += dt * (walking ? 8.6 : 1.7) * rate;
+    const striking = state.mode === 'attack' && soldier;
+    enemy.walkPhase += dt * (walking ? 8.6 : 1.6) * rate;
 
+    // ходьба: бедро качает, колено сгибает голень, ступня остаётся ровной
     const legSwing = walking ? 0.62 : 0.05;
     for (let i = 0; i < enemy.legs.length; i++) {
       enemy.legs[i].rotation.x = Math.sin(enemy.walkPhase + i * Math.PI) * legSwing;
     }
-    const armSwing = walking ? 0.5 : 0.05;
-    for (let i = 0; i < enemy.arms.length; i++) {
-      enemy.arms[i].rotation.x = -Math.sin(enemy.walkPhase + i * Math.PI) * armSwing;
+    for (let i = 0; i < enemy.knees.length; i++) {
+      const phase = enemy.walkPhase + i * Math.PI;
+      const bend = walking ? Math.max(0, -Math.sin(phase - 0.5)) * 1.05 : 0.04;
+      enemy.knees[i].rotation.x = bend;
+      if (enemy.ankles[i]) enemy.ankles[i].rotation.x = -bend * 0.55;
     }
 
-    // удар: рука с оружием (коса/топор) идёт по дуге
-    if (state.mode === 'attack' && soldier && weaponArm) {
-      attackClock = (attackClock + dt * 1.15 * rate) % 1;
-      weaponArm.rotation.x = attackCurve(attackClock);
-      weaponArm.rotation.z = Math.sin(attackClock * Math.PI * 2) * 0.12;
-      if (enemy.arms.length > 1) {
-        enemy.arms[0].rotation.x = Math.sin(attackClock * Math.PI) * 0.35;
+    const armSwing = walking ? 0.5 : 0.06;
+    for (let i = 0; i < enemy.arms.length; i++) {
+      enemy.arms[i].rotation.x = -Math.sin(enemy.walkPhase + i * Math.PI) * armSwing;
+      enemy.arms[i].rotation.z = 0;
+    }
+    for (let i = 0; i < enemy.elbows.length; i++) {
+      enemy.elbows[i].rotation.x = 0.14 + Math.abs(Math.sin(enemy.walkPhase + i * Math.PI)) * 0.2;
+    }
+
+    // удар: плечо почти на месте, работает локоть — рука идёт назад и бьёт вперёд
+    if (striking) {
+      attackClock = (attackClock + dt * 1.2 * rate) % 1;
+      const angle = strikeAngle(attackClock);
+      if (weaponElbow) weaponElbow.rotation.x = angle;
+      if (weaponArm) {
+        weaponArm.rotation.x = -0.28 - Math.sin(attackClock * Math.PI) * 0.22;
+        weaponArm.rotation.z = Math.sin(attackClock * Math.PI) * 0.06;
       }
+      if (enemy.elbows.length > 1) enemy.elbows[0].rotation.x = 0.5 + Math.sin(attackClock * Math.PI) * 0.2;
     } else {
       attackClock = 0;
-      if (weaponArm) weaponArm.rotation.z = 0;
     }
 
     for (const spinner of enemy.spinners) spinner.rotation.z += dt * rate * 7;
@@ -143,7 +158,15 @@ function buildEnemySubject(type, ctx) {
     accent: def.accent,
     camera: { distance: def.hp > 300 ? 6.4 : 5.6, min: 2.2, max: 14, targetY: 1.45 },
     // шарниры модели: витрина анимирует их напрямую
-    rig: { legs: enemy.legs, arms: enemy.arms, body: enemy.group, spinners: enemy.spinners },
+    rig: {
+      legs: enemy.legs,
+      arms: enemy.arms,
+      knees: enemy.knees,
+      elbows: enemy.elbows,
+      ankles: enemy.ankles,
+      body: enemy.group,
+      spinners: enemy.spinners,
+    },
     info,
     update,
     dispose() {

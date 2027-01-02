@@ -37,7 +37,7 @@ function medkit() {
   crossV.position.set(0, 0.02, 0.145);
   group.add(crossV);
 
-  const handle = new THREE.Mesh(geo('medkit-handle', () => new THREE.TorusGeometry(0.09, 0.018, 5, 10, Math.PI)), mat('medkit-handle', { color: 0x9aa6bd, metalness: 0.85, roughness: 0.35 }));
+  const handle = new THREE.Mesh(geo('medkit-handle', () => new THREE.TorusGeometry(0.09, 0.018, 10, 24, Math.PI)), mat('medkit-handle', { color: 0x9aa6bd, metalness: 0.85, roughness: 0.35 }));
   handle.position.set(0, 0.17, 0);
   handle.rotation.y = Math.PI / 2;
   group.add(handle);
@@ -48,12 +48,12 @@ function medkit() {
 function bandage() {
   const group = new THREE.Group();
   const cloth = mat('bandage-cloth', { color: 0xf1e6cf, texture: 'cloth', roughness: 0.95, metalness: 0 });
-  const roll = new THREE.Mesh(geo('bandage-roll', () => new THREE.CylinderGeometry(0.15, 0.15, 0.18, 14)), cloth);
+  const roll = new THREE.Mesh(geo('bandage-roll', () => new THREE.CylinderGeometry(0.15, 0.15, 0.18, 24)), cloth);
   roll.rotation.z = Math.PI / 2;
   group.add(roll);
 
   const spiral = new THREE.Mesh(
-    geo('bandage-spiral', () => new THREE.TorusGeometry(0.15, 0.018, 6, 16)),
+    geo('bandage-spiral', () => new THREE.TorusGeometry(0.15, 0.018, 12, 30)),
     mat('bandage-spiral', { color: 0xd8c9a8, roughness: 0.9, metalness: 0 }),
   );
   spiral.rotation.y = Math.PI / 2;
@@ -73,13 +73,13 @@ function bandage() {
 
 function energy() {
   const group = new THREE.Group();
-  const can = new THREE.Mesh(geo('energy-can', () => new THREE.CylinderGeometry(0.1, 0.1, 0.3, 14)), mat('energy-can', { color: 0x1b2233, texture: 'steel', metalness: 0.7, roughness: 0.35 }));
+  const can = new THREE.Mesh(geo('energy-can', () => new THREE.CylinderGeometry(0.1, 0.1, 0.3, 24)), mat('energy-can', { color: 0x1b2233, texture: 'steel', metalness: 0.7, roughness: 0.35 }));
   group.add(can);
 
-  const band = new THREE.Mesh(geo('energy-band', () => new THREE.CylinderGeometry(0.104, 0.104, 0.12, 14)), mat('energy-band', { color: 0x35f0ff, glow: true }));
+  const band = new THREE.Mesh(geo('energy-band', () => new THREE.CylinderGeometry(0.104, 0.104, 0.12, 24)), mat('energy-band', { color: 0x35f0ff, glow: true }));
   group.add(band);
 
-  const lid = new THREE.Mesh(geo('energy-lid', () => new THREE.CylinderGeometry(0.1, 0.1, 0.03, 14)), mat('energy-lid', { color: 0xb9c6dc, metalness: 0.9, roughness: 0.3 }));
+  const lid = new THREE.Mesh(geo('energy-lid', () => new THREE.CylinderGeometry(0.1, 0.1, 0.03, 24)), mat('energy-lid', { color: 0xb9c6dc, metalness: 0.9, roughness: 0.3 }));
   lid.position.y = 0.16;
   group.add(lid);
 
@@ -103,7 +103,7 @@ function armor() {
   const plate = new THREE.Mesh(geo('armor-plate', () => new THREE.BoxGeometry(0.42, 0.5, 0.09)), plateMat);
   group.add(plate);
 
-  const top = new THREE.Mesh(geo('armor-top', () => new THREE.CylinderGeometry(0.21, 0.21, 0.09, 8, 1, false, 0, Math.PI)), plateMat);
+  const top = new THREE.Mesh(geo('armor-top', () => new THREE.CylinderGeometry(0.21, 0.21, 0.09, 20, 1, false, 0, Math.PI)), plateMat);
   top.position.y = 0.26;
   top.rotation.z = Math.PI / 2;
   top.rotation.y = Math.PI / 2;

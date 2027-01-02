@@ -200,17 +200,30 @@ check('колесо мыши меняет оружие', game.weapon.current ===
 // ---------- враги ----------
 step(240);
 check('враги заспавнились', game.enemies.aliveCount > 0, `alive=${game.enemies.aliveCount}`);
-const enemy = game.enemies.enemies[0];
-game.player.pos.set(enemy.pos.x, 0, enemy.pos.z + 5);
-game.player.yaw = 0;
-game.player.pitch = Math.atan2(enemy.def.centerY - (game.player.pos.y + 1.62), 5);
-game.player.applyToCamera();
-game.camera.updateMatrixWorld(true);
-const hpBefore = enemy.hp;
-game.score = 500;
-game.resolveShot(0);
-step(2);
-check('выстрел наносит урон врагу', enemy.hp < hpBefore || !enemy.alive, `${hpBefore} -> ${enemy.hp}`);
+// Пробуем несколько врагов: на арене есть укрытия, и случайный враг иногда
+// стоит за ними — тогда проверяем следующего, а не падаем из-за геометрии.
+let shotEnemy = null;
+let shotBefore = 0;
+for (const candidate of game.enemies.enemies.slice(0, 8)) {
+  game.player.pos.set(candidate.pos.x, 0, candidate.pos.z + 5);
+  game.player.yaw = 0;
+  game.player.pitch = Math.atan2(candidate.def.centerY - (game.player.pos.y + 1.62), 5);
+  game.player.applyToCamera();
+  game.camera.updateMatrixWorld(true);
+  const before = candidate.hp;
+  game.score = 500;
+  game.resolveShot(0);
+  if (candidate.hp < before || !candidate.alive) {
+    shotEnemy = candidate;
+    shotBefore = before;
+    break;
+  }
+}
+check(
+  'выстрел наносит урон врагу',
+  !!shotEnemy,
+  shotEnemy ? `${shotBefore} -> ${shotEnemy.hp}` : 'ни один из врагов не был ранен',
+);
 
 // дальше проверяем интерфейс, а не выживание: враги продолжают бегать, но не ранят
 game.enemies.onPlayerDamage = null;
