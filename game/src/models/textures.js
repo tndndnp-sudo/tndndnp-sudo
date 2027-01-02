@@ -65,7 +65,7 @@ function cracks(ctx, size, random, count, color) {
   }
 }
 
-const PAINTERS = {
+export const PAINTERS = {
   // старая кость: череп скинволкера, рога
   bone(ctx, size) {
     const base = hexToRgb('#cfc6a8');
@@ -267,6 +267,136 @@ export function getTexture(kind) {
 
 /** Список доступных видов текстур (для тестов и подсказок). */
 export const TEXTURES = Object.keys(PAINTERS);
+
+/** Размер стороны текстуры: картинки из текстурпака должны быть такими же. */
+export const TEXTURE_SIZE = SIZE;
+
+// Раскладка листа текстур: public/textures/sheet.png — 4×2 плитки по 256 px.
+// Пустой слот (8-й) можно занять новой текстурой, тогда его надо добавить в PAINTERS.
+export const SHEET_COLS = 4;
+export const SHEET_ROWS = 2;
+export const SHEET_ORDER = ['bone', 'flesh', 'cloth', 'leather', 'steel', 'gold', 'wood', null];
+
+// материалы, которым уже выдан процедурный вариант: когда подгрузится
+// текстура из файла, им просто подменим карту
+const materials = new Map();
+
+/** Запомнить материал, чтобы потом подменить ему текстуру из файла. */
+export function registerTextureMaterial(kind, material) {
+  if (!kind || !material) return;
+  if (!materials.has(kind)) materials.set(kind, new Set());
+  materials.get(kind).add(material);
+}
+
+function applyToMaterials(kind, texture) {
+  const set = materials.get(kind);
+  if (!set) return 0;
+  for (const material of set) {
+    // если карта уже была, шейдер тот же — пересборка не нужна и не тормозит бой
+    const had = !!material.map;
+    material.map = texture;
+    if (!had) material.needsUpdate = true;
+  }
+  return set.size;
+}
+
+/**
+ * Подхватывает текстуры из папки текстурпака: <base>/<kind>.png.
+ * Если файла нет или он не открылся — остаётся процедурная текстура.
+ * Никогда не падает: игра запускается сразу, текстуры встают по мере загрузки.
+ * @returns {Promise<string[]>} виды текстур, которые реально загрузились
+ */
+function loadImage(url, timeout) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (image) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(image || null);
+    };
+    const timer = setTimeout(() => finish(null), timeout);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+    try {
+      const image = new Image();
+      image.onload = () => finish(image);
+      image.onerror = () => finish(null);
+      image.src = url;
+    } catch (err) {
+      finish(null);
+    }
+  });
+}
+
+/** Вырезает плитку из листа в отдельную текстуру. */
+function sliceSheet(sheet, index) {
+  if (!sheet || !sheet.width) return null;
+  const tileW = sheet.width / SHEET_COLS;
+  const tileH = sheet.height / SHEET_ROWS;
+  const sx = (index % SHEET_COLS) * tileW;
+  const sy = Math.floor(index / SHEET_COLS) * tileH;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = TEXTURE_SIZE;
+    canvas.height = TEXTURE_SIZE;
+    const ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    if (!ctx || !ctx.drawImage) return null;
+    ctx.drawImage(sheet, sx, sy, tileW, tileH, 0, 0, TEXTURE_SIZE, TEXTURE_SIZE);
+    return new THREE.CanvasTexture(canvas);
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * Подменить текстуру вида у всех уже собранных материалов.
+ * Нужна и загрузчику пакета, и тестам: карту можно подменить на лету.
+ */
+export function applyTexture(kind, texture) {
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  const previous = cache.get(kind);
+  if (previous && previous.dispose && previous !== texture) previous.dispose();
+  cache.set(kind, texture);
+  applyToMaterials(kind, texture);
+}
+
+/**
+ * Подхватывает текстуры из папки текстурпака.
+ *
+ * Основной источник — один лист `sheet.png` (4×2 плитки по 256 px, порядок в
+ * SHEET_ORDER): его удобно рисовать одним файлом. Если листа нет, игра
+ * пробует отдельные файлы `<вид>.png` — так можно перекрасить одну текстуру.
+ * Чего нет совсем — остаётся процедурная текстура, игра работает как раньше.
+ *
+ * Никогда не падает и не задерживает запуск: текстуры встают по мере загрузки.
+ * @returns {Promise<string[]>} виды текстур, которые реально загрузились
+ */
+export async function loadTexturePack(base = 'textures', options = {}) {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return [];
+  const timeout = options.timeout ?? 2000;
+  const loaded = [];
+
+  const sheet = await loadImage(`${base}/sheet.png`, timeout);
+  const jobs = TEXTURES.map(async (kind) => {
+    const index = SHEET_ORDER.indexOf(kind);
+    let texture = null;
+    if (sheet && index >= 0) texture = sliceSheet(sheet, index);
+    if (!texture) {
+      const image = await loadImage(`${base}/${kind}.png`, timeout);
+      if (image) texture = new THREE.Texture(image);
+    }
+    if (!texture) return;
+    applyTexture(kind, texture);
+    loaded.push(kind);
+  });
+
+  await Promise.all(jobs);
+  return loaded;
+}
 
 /** Сбросить кэш (нужно только тестам). */
 export function resetTextures() {

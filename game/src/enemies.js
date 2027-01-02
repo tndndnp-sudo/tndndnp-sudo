@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { resolveCircle, clampToBounds, pointInCollider, circleBlocked } from './physics.js';
 import { EXTRA_CHARACTERS, buildExtraModel } from './models/characters.js';
-import { getTexture } from './models/textures.js';
+import { getTexture, registerTextureMaterial } from './models/textures.js';
 
 export const ENEMY_TYPES = {
   drone: {
@@ -184,6 +184,7 @@ class Enemy {
       metalness: 0.35,
       flatShading: true,
     });
+    if (def.texture) registerTextureMaterial(def.texture, this.bodyMat);
     this.accentMat = new THREE.MeshBasicMaterial({ color: def.accent });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 

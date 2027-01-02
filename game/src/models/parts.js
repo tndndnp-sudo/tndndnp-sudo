@@ -10,7 +10,7 @@
 //   (иначе)             — статичная деталь в группе.
 
 import * as THREE from 'three';
-import { getTexture } from './textures.js';
+import { getTexture, registerTextureMaterial } from './textures.js';
 
 const GEO_CACHE = new Map();
 const DEG = Math.PI / 180;
@@ -97,7 +97,7 @@ function materialFor(part, context) {
   }
 
   const map = part.texture ? getTexture(part.texture) : null;
-  return new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color: part.color,
     map,
     roughness: part.roughness == null ? 0.72 : part.roughness,
@@ -111,6 +111,8 @@ function materialFor(part, context) {
     depthWrite: !transparent,
     side: part.side || THREE.FrontSide,
   });
+  if (map) registerTextureMaterial(part.texture, material);
+  return material;
 }
 
 /**
@@ -248,9 +250,10 @@ export function makeMaterial(options = {}) {
   if (glow) {
     return new THREE.MeshBasicMaterial({ color, transparent, opacity, depthWrite: !transparent, side });
   }
-  return new THREE.MeshStandardMaterial({
+  const map = texture ? getTexture(texture) : null;
+  const material = new THREE.MeshStandardMaterial({
     color,
-    map: texture ? getTexture(texture) : null,
+    map,
     metalness: Math.min(metalness, 0.55),
     roughness,
     flatShading: true,
@@ -261,6 +264,8 @@ export function makeMaterial(options = {}) {
     depthWrite: !transparent,
     side,
   });
+  if (map) registerTextureMaterial(texture, material);
+  return material;
 }
 
 /* eslint-disable no-unused-vars */

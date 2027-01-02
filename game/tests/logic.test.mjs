@@ -629,6 +629,51 @@ check(
   Object.values(ENEMY_TYPES).every((def) => TEXTURES.includes(def.texture)),
   Object.entries(ENEMY_TYPES).map(([type, def]) => `${type}:${def.texture}`).join(', '),
 );
+const {
+  SHEET_ORDER,
+  SHEET_COLS,
+  SHEET_ROWS,
+  TEXTURE_SIZE,
+  applyTexture,
+  loadTexturePack,
+} = await import('../src/models/textures.js');
+check(
+  'лист текстур: 4×2 плитки и все виды на своих местах',
+  SHEET_ORDER.length === SHEET_COLS * SHEET_ROWS &&
+    TEXTURES.every((kind) => SHEET_ORDER.includes(kind)) &&
+    SHEET_ORDER.filter(Boolean).length === SHEET_ORDER.length - 1,
+  `${SHEET_COLS}×${SHEET_ROWS}: ${SHEET_ORDER.join(', ')}`,
+);
+const { makeMaterial } = await import('../src/models/parts.js');
+const clothMaterial = makeMaterial({ texture: 'cloth' });
+const fakeSheetTexture = { isTexture: true, dispose() {} };
+applyTexture('cloth', fakeSheetTexture);
+check(
+  'текстура из пакета подменяет процедурную у готовых материалов',
+  clothMaterial.map === fakeSheetTexture,
+  clothMaterial.map === fakeSheetTexture ? 'карта подменена' : 'осталась старая',
+);
+const packKinds = await loadTexturePack('textures', { timeout: 30 });
+check(
+  'загрузчик пакета не падает без картинок',
+  Array.isArray(packKinds),
+  `загружено видов: ${packKinds.length}`,
+);
+const { existsSync, readFileSync } = await import('node:fs');
+const sheetPath = new URL('../public/textures/sheet.png', import.meta.url);
+const sheetExists = existsSync(sheetPath);
+let sheetInfo = 'файла нет';
+if (sheetExists) {
+  const header = readFileSync(sheetPath).subarray(0, 24);
+  const width = header.readUInt32BE(16);
+  const height = header.readUInt32BE(20);
+  sheetInfo = `${width}×${height}`;
+}
+check(
+  'шаблон текстур лежит готовым файлом нужного размера',
+  sheetExists && sheetInfo === `${TEXTURE_SIZE * SHEET_COLS}×${TEXTURE_SIZE * SHEET_ROWS}`,
+  sheetInfo,
+);
 check(
   'модели сглажены, но укладываются в бюджет',
   EXTRA_TYPES.every((type) => countTris(built[type].holder) > 3000 && countTris(built[type].holder) < 12000),

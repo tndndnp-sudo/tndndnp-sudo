@@ -19,6 +19,7 @@ import { Input } from './input.js';
 import { UI } from './ui.js';
 import { Pickups } from './pickups.js';
 import { KNIFE_SKIN_KEYS, knifeSkin } from './models/knife.js';
+import { loadTexturePack } from './models/textures.js';
 import { Gyro } from './gyro.js';
 import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
 import { Updater, formatSize } from './updater.js';
@@ -1082,6 +1083,11 @@ function boot() {
   setupNativeShell();
   try {
     window.gryazGame = new Game();
+    // текстуры из public/textures: если файлов нет — остаются процедурные,
+    // поэтому запуск не ждёт загрузку и ничего не ломается
+    loadTexturePack().then((loaded) => {
+      if (loaded.length) console.info(`текстурпак: ${loaded.join(', ')}`);
+    });
   } catch (err) {
     console.error(err);
     const loader = document.getElementById('loader');

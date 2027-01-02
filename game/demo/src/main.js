@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GROUPS, buildSubject, countMeshes, subjectList } from './subjects.js';
 import { Updater } from '../../src/updater.js';
+import { loadTexturePack } from '../../src/models/textures.js';
 
 const VERSION = typeof __APP_VERSION__ === 'undefined' ? '0.0.0-dev' : __APP_VERSION__;
 
@@ -338,6 +339,9 @@ function frame() {
 // стартовый объект — жнец, самый показательный
 openSubject('enemy:reaper');
 requestAnimationFrame(frame);
+
+// текстурпак витрины: лежит рядом, в demo/public/textures
+loadTexturePack().catch(() => {});
 
 // удобно для отладки в браузере
 window.showroom = { scene, camera, state, openSubject, updater, countMeshes };
