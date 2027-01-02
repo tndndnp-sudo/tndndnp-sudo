@@ -492,7 +492,8 @@ class Game {
     // способность ножа работает, только пока нож в руках
     const perk = this.knifePerk();
     this.player.speedBoost = (boosted ? CONFIG.pickups.energySpeed : 1) * perk.speed;
-    this.player.bhop = !!perk.bhop;
+    this.player.airStrafe = !!perk.airStrafe;
+    this.player.holdJump = !!perk.holdJump;
     this.weapon.reloadSpeed = (boosted ? 1 / CONFIG.pickups.energyReload : 1) * perk.reload;
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
     this.gyro.consume(this.player, dt);
@@ -830,7 +831,8 @@ class Game {
       skin,
       reload: skin.reload || 1,
       speed: inHand ? skin.speed || 1 : 1,
-      bhop: inHand && !!skin.bhop,
+      airStrafe: inHand && !!skin.airStrafe,
+      holdJump: inHand && !!skin.holdJump,
       burn: inHand && !!skin.burn,
     };
   }

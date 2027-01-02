@@ -20,6 +20,10 @@ export const CONFIG = {
     maxArmor: 100,
     spawn: { x: 0, z: 19, yaw: 0 },
     stepUpBob: 0.055,
+    // золотой нож: в прыжке можно стрейфить и понемногу разгоняться
+    airStrafeAccel: 24,
+    airStrafeCap: 2.15, // потолок разгона, чтобы не улететь через арену
+    holdJumpBuffer: 0.14,
   },
 
   weapon: {
@@ -45,10 +49,11 @@ export const CONFIG = {
       recoilPitch: 0.006,
       recoilYaw: 0.003,
       shake: 0.11,
-      // неоновый нож: сколько секунд горит цель, урон в секунду и радиус заразы
+      // неоновый нож: урон приходит через секунду после удара, потом раз в секунду
       burnTime: 4,
       burnDps: 10,
       burnRadius: 1,
+      burnDelay: 1,
     },
   },
 

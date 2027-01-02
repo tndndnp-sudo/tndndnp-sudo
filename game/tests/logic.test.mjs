@@ -123,46 +123,78 @@ check('прыжок работает', jumped);
 for (let i = 0; i < 120; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
 check('игрок приземлился', player.pos.y === 0);
 
-// --- баннихоп (золотой нож) ---
-player.reset();
-player.bhop = true;
-// разгон вперёд
-for (let i = 0; i < 90; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
-const bhopSpeed = Math.hypot(player.vel.x, player.vel.z);
-// прыжок и полёт: скорость не должна просесть
-for (let i = 0; i < 40; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
-const airSpeed = Math.hypot(player.vel.x, player.vel.z);
-check(
-  'баннихоп держит разгон в воздухе',
-  airSpeed > bhopSpeed * 0.9,
-  `${bhopSpeed.toFixed(2)} → ${airSpeed.toFixed(2)}`,
-);
-// в воздухе баннихоп рулится как на земле, без него — вяло
-const inputJumpForward = { ...inputForward, hasAction: (name) => name === 'jump' };
-const inputStrafe = {
+const inputStrafeJump = {
   look: { x: 0, y: 0 },
   getMove: () => ({ x: 1, y: 0, length: 1 }),
   isSprinting: () => false,
-  hasAction: () => false,
+  hasAction: (name) => name === 'jump',
   firing: false,
 };
-const airTurn = (bhop) => {
-  player.reset();
-  player.bhop = bhop;
-  for (let i = 0; i < 60; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
-  for (let i = 0; i < 4; i++) player.update(1 / 60, inputJumpForward, world.colliders, world.half, audio);
-  for (let i = 0; i < 8; i++) player.update(1 / 60, inputStrafe, world.colliders, world.half, audio);
-  return player.vel.x;
-};
-const bhopTurn = airTurn(true);
-const plainTurn = airTurn(false);
+
+// --- золотой нож: стрейф в прыжке и зажатый прыжок ---
+// на земле скорость такая же, как без ножа
+player.reset();
+player.airStrafe = false;
+for (let i = 0; i < 90; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+const plainGround = Math.hypot(player.vel.x, player.vel.z);
+player.reset();
+player.airStrafe = true;
+for (let i = 0; i < 90; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+const goldGround = Math.hypot(player.vel.x, player.vel.z);
 check(
-  'баннихоп в воздухе рулится резче обычного прыжка',
-  bhopTurn > plainTurn * 1.1,
-  `с баннихопом ${bhopTurn.toFixed(2)}, без ${plainTurn.toFixed(2)}`,
+  'золотой нож не ускоряет ходьбу по земле',
+  Math.abs(goldGround - plainGround) < 0.01,
+  `${plainGround.toFixed(2)} против ${goldGround.toFixed(2)}`,
+);
+
+// в прыжке стрейф с поворотом экрана понемногу разгоняет
+const airRun = (airStrafe) => {
+  player.reset();
+  player.airStrafe = airStrafe;
+  for (let i = 0; i < 60; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+  player.update(1 / 60, inputJump, world.colliders, world.half, audio);
+  for (let i = 0; i < 90; i++) {
+    player.yaw += 0.055; // игрок ведёт экран в сторону
+    player.update(1 / 60, inputStrafeJump, world.colliders, world.half, audio);
+    if (player.onGround) break;
+  }
+  return Math.hypot(player.vel.x, player.vel.z);
+};
+const strafeSpeed = airRun(true);
+const noStrafeSpeed = airRun(false);
+check(
+  'стрейф в прыжке разгоняет выше обычной скорости',
+  strafeSpeed > plainGround + 1 && strafeSpeed > noStrafeSpeed + 1,
+  `со стрейфом ${strafeSpeed.toFixed(2)}, без ${noStrafeSpeed.toFixed(2)}, ходьба ${plainGround.toFixed(2)}`,
+);
+
+// зажатый прыжок держит серию
+const countJumps = (holdJump) => {
+  player.reset();
+  player.holdJump = holdJump;
+  let jumps = 0;
+  let wasAir = false;
+  for (let i = 0; i < 150; i++) {
+    player.update(1 / 60, inputJump, world.colliders, world.half, audio);
+    if (!player.onGround) wasAir = true;
+    else if (wasAir) {
+      jumps += 1;
+      wasAir = false;
+    }
+  }
+  return jumps;
+};
+const heldJumps = countJumps(true);
+const singleJumps = countJumps(false);
+check(
+  'зажатый прыжок даёт серию, обычный — один прыжок на нажатие',
+  heldJumps >= 3 && singleJumps === 1,
+  `с золотом ${heldJumps}, без ${singleJumps}`,
 );
 player.reset();
-for (let i = 0; i < 60; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
+player.airStrafe = false;
+player.holdJump = false;
+for (let i = 0; i < 30; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
 
 // --- оружие ---
 const startAmmo = weapon.ammo;
@@ -639,9 +671,9 @@ check(
 );
 const perk = (key) => KNIFE_SKINS.find((skin) => skin.key === key);
 check(
-  'золото — двойная скорость и баннихоп',
-  perk('gold').speed === 2 && perk('gold').bhop === true,
-  `скорость ${perk('gold').speed}, баннихоп ${perk('gold').bhop}`,
+  'золото — стрейф в прыжке и зажатый прыжок, но не быстрее на земле',
+  perk('gold').speed === 1 && perk('gold').airStrafe === true && perk('gold').holdJump === true,
+  `скорость ×${perk('gold').speed}, стрейф ${perk('gold').airStrafe}, зажатый прыжок ${perk('gold').holdJump}`,
 );
 check(
   'синий — бег 1.2 и быстрая перезарядка',
@@ -651,6 +683,10 @@ check(
 check(
   'кухонный и неон не ускоряют бег',
   perk('steel').speed === 1 && perk('pinkgreen').speed === 1,
+);
+check(
+  'стрейф и зажатый прыжок есть только у золота',
+  ['steel', 'pinkgreen', 'blue'].every((key) => !perk(key).airStrafe && !perk(key).holdJump),
 );
 check(
   'скины различаются цветом',
@@ -703,12 +739,29 @@ pickups.clear();
   const neighbour = enemies.spawnEnemy('drone', new THREE.Vector3(4.6, 0, 4));
   const faraway = enemies.spawnEnemy('drone', new THREE.Vector3(9, 0, 9));
   target.ignite(CONFIG.weapon.knife.burnTime);
-  enemies.updateBurn(0.016);
-  enemies.updateBurn(1.02);
+  const hpBefore = target.hp;
+  enemies.updateBurn(0.5);
   check(
-    'неон жжёт цель: 10 урона в секунду',
-    target.hp <= target.maxHp - 20 && target.hp > 0,
-    `hp ${target.hp}/${target.maxHp}`,
+    'неон не бьёт сразу — ждёт секунду',
+    target.hp === hpBefore,
+    `hp ${target.hp} из ${hpBefore}`,
+  );
+  enemies.updateBurn(0.55);
+  check(
+    'через секунду после удара — 10 урона',
+    Math.abs(hpBefore - target.hp - 10) < 0.001,
+    `урона ${(hpBefore - target.hp).toFixed(1)}`,
+  );
+  enemies.updateBurn(1.0);
+  check(
+    'дальше по 10 урона каждую секунду',
+    Math.abs(hpBefore - target.hp - 20) < 0.001,
+    `урона всего ${(hpBefore - target.hp).toFixed(1)}`,
+  );
+  check(
+    'получение урона видно: моб дёргается',
+    target.hurtTimer > 0 && target.hurtPower >= 0.25,
+    `таймер ${target.hurtTimer.toFixed(2)}, сила ${target.hurtPower.toFixed(2)}`,
   );
   check(
     'неон перекидывается на соседа в метре',
@@ -726,6 +779,32 @@ pickups.clear();
     'после ожога свечение снимается',
     target.burnTime === 0 && target.bodyMat.emissive.getHex() === target.def.accent,
     `#${target.bodyMat.emissive.getHex().toString(16)}`,
+  );
+  // реакция на урон: модель дёргается в первые кадры после попадания
+  const punchTarget = enemies.spawnEnemy('brute', new THREE.Vector3(1.2, 0, 1.2));
+  player.pos.set(0, 0, 0);
+  // сперва снимаем обычную позу — она у каждого врага своя (lookAt может развернуть)
+  for (let i = 0; i < 6; i++) enemies.update(1 / 60, player, camera, 5 + i / 60);
+  const tiltRest = punchTarget.group.rotation.x;
+  const armRest = punchTarget.arms.length ? punchTarget.arms[0].rotation.x : 0;
+  enemies.damage(punchTarget, 40);
+  let maxTilt = 0;
+  let maxArm = 0;
+  for (let i = 0; i < 24; i++) {
+    enemies.update(1 / 60, player, camera, 5.1 + i / 60);
+    // угол нормализуем: lookAt может вернуть 0 или 2π — это одно и то же
+    let delta = punchTarget.group.rotation.x - tiltRest;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    maxTilt = Math.max(maxTilt, Math.abs(delta));
+    if (punchTarget.arms.length) {
+      maxArm = Math.max(maxArm, Math.abs(punchTarget.arms[0].rotation.x - armRest));
+    }
+  }
+  check(
+    'получение урона видно по анимации',
+    maxTilt > 0.04 && maxArm > 0.04,
+    `корпус ${maxTilt.toFixed(3)}, рука ${maxArm.toFixed(3)}`,
   );
   enemies.reset();
 }

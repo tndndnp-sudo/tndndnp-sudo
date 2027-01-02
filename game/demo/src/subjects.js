@@ -97,6 +97,7 @@ function buildEnemySubject(type, ctx) {
   const weaponElbow = enemy.elbows.length ? enemy.elbows[enemy.elbows.length - 1] : null;
   const soldier = !!weaponArm && type !== 'drone' && type !== 'shooter';
   let attackClock = 0;
+  let hurtClock = 0;
 
   const update = (dt, state) => {
     const rate = state.speed;
@@ -154,6 +155,20 @@ function buildEnemySubject(type, ctx) {
       ? Math.sin(state.time * 2.4) * 0.09
       : Math.abs(Math.sin(enemy.walkPhase)) * (walking ? 0.06 : 0.015);
     enemy.group.position.y = bob;
+
+    // получение урона: кнопка «ВСПЫШКА» показывает и реакцию — корпус
+    // откидывается, руки взлетают, колени подгибаются
+    enemy.group.rotation.x = 0;
+    if (state.flash > 0) {
+      hurtClock = (hurtClock + dt * rate) % 1.2;
+      const punch = Math.max(0, Math.sin((hurtClock / 1.2) * Math.PI * 2)) * 0.42;
+      if (punch > 0.001) {
+        enemy.group.rotation.x = punch * 0.42;
+        enemy.group.position.y = bob - punch * 0.05;
+        for (const arm of enemy.arms) arm.rotation.x -= punch * 0.55;
+        for (const knee of enemy.knees) knee.rotation.x += punch * 0.5;
+      }
+    }
 
     // подсветка от попадания
     enemy.bodyMat.emissiveIntensity = state.flash > 0 ? 0.22 + state.flash * 8 : 0.22;

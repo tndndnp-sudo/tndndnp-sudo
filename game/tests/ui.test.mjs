@@ -175,9 +175,9 @@ const perkOf = (key) => {
 };
 const goldPerk = perkOf('gold');
 check(
-  'золотой нож: двойная скорость и баннихоп',
-  goldPerk.speed === 2 && goldPerk.bhop === true,
-  `скорость ×${goldPerk.speed}, баннихоп ${goldPerk.bhop}`,
+  'золотой нож: стрейф в прыжке и зажатый прыжок',
+  goldPerk.speed === 1 && goldPerk.airStrafe === true && goldPerk.holdJump === true,
+  `скорость ×${goldPerk.speed}, стрейф ${goldPerk.airStrafe}, прыжок ${goldPerk.holdJump}`,
 );
 const bluePerk = perkOf('blue');
 check(
@@ -189,7 +189,11 @@ const steelPerk = perkOf('steel');
 game.weapon.current = previousWeapon;
 check(
   'кухонный нож: без бонусов',
-  steelPerk.speed === 1 && steelPerk.reload === 1 && steelPerk.bhop === false && steelPerk.burn === false,
+  steelPerk.speed === 1 &&
+    steelPerk.reload === 1 &&
+    steelPerk.airStrafe === false &&
+    steelPerk.holdJump === false &&
+    steelPerk.burn === false,
   `скорость ×${steelPerk.speed}, перезарядка ×${steelPerk.reload}`,
 );
 game.setKnifeSkin('steel');
@@ -205,7 +209,9 @@ game.weapon.switchTo('rifle');
 step(2);
 check(
   'без ножа в руках бонусы не работают',
-  Math.abs(game.player.speedBoost - 1) < 1e-6 && game.player.bhop === false,
+  Math.abs(game.player.speedBoost - 1) < 1e-6 &&
+    game.player.airStrafe === false &&
+    game.player.holdJump === false,
   `скорость ${game.player.speedBoost.toFixed(2)}`,
 );
 
@@ -235,15 +241,18 @@ game.weapon.current = 'knife';
 game.setKnifeSkin('gold');
 step(3);
 check(
-  'в бою с золотым ножом бег удваивается',
-  Math.abs(game.player.speedBoost - 2) < 1e-6 && game.player.bhop === true,
-  `скорость ${game.player.speedBoost.toFixed(2)}`,
+  'в бою с золотым ножом включается стрейф в прыжке',
+  game.player.airStrafe === true && game.player.holdJump === true &&
+    Math.abs(game.player.speedBoost - 1) < 1e-6,
+  `стрейф ${game.player.airStrafe}, скорость ${game.player.speedBoost.toFixed(2)}`,
 );
 game.setKnifeSkin('steel');
 step(3);
 check(
-  'с кухонным ножом скорость обычная',
-  Math.abs(game.player.speedBoost - 1) < 1e-6 && game.player.bhop === false,
+  'с кухонным ножом бонусов нет',
+  Math.abs(game.player.speedBoost - 1) < 1e-6 &&
+    game.player.airStrafe === false &&
+    game.player.holdJump === false,
   `скорость ${game.player.speedBoost.toFixed(2)}`,
 );
 game.weapon.current = 'rifle';

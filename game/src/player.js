@@ -22,9 +22,11 @@ export class Player {
     this.health = P.maxHealth;
     this.armor = 0;
     this.speedBoost = 1;
-    // баннихоп (золотой нож): прыжок не тормозит, в воздухе можно разгоняться
-    this.bhop = false;
-    this.bhopBuffer = 0;
+    // золотой нож: стрейф в прыжке с разгоном и зажатый прыжок
+    this.airStrafe = false;
+    this.holdJump = false;
+    this.jumpBuffer = 0;
+    this.jumpHeld = false;
     this.alive = true;
     this.onGround = true;
     this.bobTime = 0;
@@ -65,34 +67,55 @@ export class Player {
     const sprinting = input.isSprinting() && move.y > 0.15;
     const maxSpeed = (sprinting ? P.sprintSpeed : P.walkSpeed) * this.speedBoost;
 
-    const targetX = (this.right.x * move.x + this.forward.x * move.y) * maxSpeed;
-    const targetZ = (this.right.z * move.x + this.forward.z * move.y) * maxSpeed;
+    const dirX = this.right.x * move.x + this.forward.x * move.y;
+    const dirZ = this.right.z * move.x + this.forward.z * move.y;
 
-    // с баннихопом воздушный разгон почти как на земле — иначе прыжки тормозят
-    const accel = this.onGround ? P.accelGround : this.bhop ? P.accelGround * 1.15 : P.accelAir;
-    const rate = 1 - Math.exp(-accel * dt);
-    this.vel.x += (targetX - this.vel.x) * rate;
-    this.vel.z += (targetZ - this.vel.z) * rate;
+    if (!this.onGround && this.airStrafe && move.length > 0.1) {
+      // стрейф в прыжке: тянем скорость в сторону нажатия, но вектор не
+      // подрезаем до максимума — поэтому при повороте экрана копится разгон
+      this.vel.x += dirX * P.airStrafeAccel * dt;
+      this.vel.z += dirZ * P.airStrafeAccel * dt;
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      const cap = P.walkSpeed * P.airStrafeCap;
+      if (speed > cap) {
+        const k = cap / speed;
+        this.vel.x *= k;
+        this.vel.z *= k;
+      }
+    } else {
+      const targetX = dirX * maxSpeed;
+      const targetZ = dirZ * maxSpeed;
+      const accel = this.onGround ? P.accelGround : P.accelAir;
+      const rate = 1 - Math.exp(-accel * dt);
+      this.vel.x += (targetX - this.vel.x) * rate;
+      this.vel.z += (targetZ - this.vel.z) * rate;
+    }
 
-    // на земле гасим разгон только при полной остановке; с баннихопом
-    // трение не съедает скорость — в этом весь смысл
-    if (this.onGround && move.length < 0.05 && !this.bhop) {
+    // на земле при полной остановке гасим разгон (обычное поведение)
+    if (this.onGround && move.length < 0.05) {
       const friction = 1 - Math.exp(-P.friction * dt);
       this.vel.x -= this.vel.x * friction;
       this.vel.z -= this.vel.z * friction;
     }
 
-    // баннихоп: нажатие прыжка запоминается и срабатывает в момент касания земли
-    if (this.bhop) {
-      if (input.hasAction('jump')) this.bhopBuffer = 0.14;
-      else if (this.bhopBuffer > 0) this.bhopBuffer = Math.max(0, this.bhopBuffer - dt);
+    // золотой нож: зажатый прыжок держит серию — нажатие запоминается и
+    // срабатывает сразу при касании земли
+    // прыжок срабатывает на новое нажатие: зажатая кнопка не даёт серию
+    // сама по себе — серию умеет только золотой нож
+    const jumpNow = input.hasAction('jump');
+    const jumpPressed = jumpNow && !this.jumpHeld;
+    this.jumpHeld = jumpNow;
+
+    if (this.holdJump) {
+      if (jumpNow) this.jumpBuffer = P.holdJumpBuffer;
+      else if (this.jumpBuffer > 0) this.jumpBuffer = Math.max(0, this.jumpBuffer - dt);
     }
 
-    const wantsJump = input.hasAction('jump') || (this.bhop && this.bhopBuffer > 0);
+    const wantsJump = jumpPressed || (this.holdJump && (jumpNow || this.jumpBuffer > 0));
     if (wantsJump && this.onGround) {
       this.vel.y = P.jumpSpeed;
       this.onGround = false;
-      this.bhopBuffer = 0;
+      this.jumpBuffer = 0;
       if (audio) audio.jump();
     }
 

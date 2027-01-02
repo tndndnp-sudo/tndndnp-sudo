@@ -199,6 +199,29 @@ check(
   weaponRows.map((row) => `${row.id.split(':')[1]}: оружие ${row.top.toFixed(2)} локоть ${row.elbowY.toFixed(2)}`).join(', '),
 );
 
+// реакция на урон: корпус откидывается, руки и колени дёргаются
+const reaction = [];
+for (const { item, view } of enemyViews.filter(({ item }) => item.id === 'enemy:reaper')) {
+  state.mode = 'idle';
+  state.flash = 1;
+  let maxTilt = 0;
+  let armOffset = 0;
+  const arm = view.rig.arms[0];
+  const armRest = arm.rotation.x;
+  for (let i = 0; i < 90; i++) {
+    state.time += 1 / 60;
+    view.update(1 / 60, state);
+    maxTilt = Math.max(maxTilt, Math.abs(view.rig.body.rotation.x));
+    armOffset = Math.max(armOffset, Math.abs(arm.rotation.x - armRest));
+  }
+  reaction.push({ id: item.id, maxTilt, armOffset });
+}
+check(
+  'вспышка показывает реакцию на урон',
+  reaction.every((row) => row.maxTilt > 0.05 && row.armOffset > 0.05),
+  reaction.map((row) => `${row.id.split(':')[1]}: корпус ${row.maxTilt.toFixed(2)}, рука ${row.armOffset.toFixed(2)}`).join(', '),
+);
+
 state.mode = 'idle';
 state.flash = 1;
 for (const { view } of enemyViews) step(view, 6);

@@ -141,6 +141,10 @@ class Enemy {
     // неоновый ожог: сколько секунд гореть и когда тикнуть урон
     this.burnTime = 0;
     this.burnTick = 0;
+    // реакция на урон: короткий рывок корпуса назад и взмах руками
+    this.hurtTimer = 0;
+    this.hurtDuration = 0.26;
+    this.hurtPower = 0;
     this.deadTimer = 0;
     this.walkPhase = Math.random() * Math.PI * 2;
     this.damage = def.damage;
@@ -474,6 +478,17 @@ class Enemy {
       this.bank += (targetBank - this.bank) * Math.min(1, dt * 8);
       if (Math.abs(this.bank) > 0.002) this.group.rotateZ(this.bank);
 
+      // получение урона: корпус откидывается, руки взлетают, модель проседает
+      if (this.hurtTimer > 0) {
+        this.hurtTimer = Math.max(0, this.hurtTimer - dt);
+        const k = this.hurtTimer / this.hurtDuration; // 1 → 0
+        const punch = Math.sin(k * Math.PI) * this.hurtPower;
+        this.group.rotateX(punch * 0.42);
+        this.group.position.y += punch * 0.05;
+        for (const arm of this.arms) arm.rotation.x -= punch * 0.55;
+        for (const knee of this.knees) knee.rotation.x += punch * 0.5;
+      }
+
       // «дыхание» при ходьбе у тяжёлого
       if (!this.def.flying && this.arms.length) {
         for (let i = 0; i < this.arms.length; i++) {
@@ -578,11 +593,24 @@ class Enemy {
     }
   }
 
-  /** Поджигает врага неоновым ножом. Возвращает false, если уже горит. */
-  ignite(seconds = CONFIG.weapon.knife.burnTime) {
+  /**
+   * Поджигает врага неоновым ножом. Первый урон приходит через delay секунд
+   * (по умолчанию секунда), дальше — раз в секунду, пока идёт ожог.
+   */
+  ignite(seconds = CONFIG.weapon.knife.burnTime, delay = CONFIG.weapon.knife.burnDelay) {
     const fresh = this.burnTime <= 0;
     this.burnTime = Math.max(this.burnTime, seconds);
+    if (fresh) this.burnTick = delay;
     return fresh;
+  }
+
+  /** Реакция на попадание: чем сильнее удар, тем заметнее дёргается корпус. */
+  flinch(power = 0.6) {
+    const p = Math.max(0.2, Math.min(1, power));
+    if (this.hurtTimer > 0 && this.hurtPower >= p) return false;
+    this.hurtTimer = this.hurtDuration;
+    this.hurtPower = p;
+    return true;
   }
 
   flash() {
@@ -921,8 +949,7 @@ export class EnemyManager {
         const dx = other.pos.x - source.pos.x;
         const dz = other.pos.z - source.pos.z;
         if (dx * dx + dz * dz <= K.burnRadius * K.burnRadius) {
-          other.ignite(K.burnTime);
-          other.burnTick = 1;
+          other.ignite(K.burnTime, K.burnDelay);
         }
       }
     }
@@ -951,6 +978,8 @@ export class EnemyManager {
     if (!enemy || !enemy.alive) return { killed: false };
     enemy.hp -= amount;
     if (!silent) enemy.flash();
+    // видимая реакция на урон: слабее от мелочи, сильнее от тяжёлого удара
+    enemy.flinch(0.25 + Math.min(0.75, amount / 70));
     if (enemy.hp <= 0) {
       enemy.hp = 0;
       enemy.alive = false;
