@@ -126,6 +126,27 @@ export class UI {
     this.onGyroInvert = null;
     this.onQuickToggle = null;
 
+    // лобби: подписи, выдвижная панель, вкладки
+    this.lobbyVersion = $('lobbyVersion');
+    this.lobbyQuality = $('lobbyQuality');
+    this.lobbyGyro = $('lobbyGyro');
+    this.lobbySens = $('lobbySens');
+    this.lobbyInput = $('lobbyInput');
+    this.lobbyRuns = $('lobbyRuns');
+    this.lobbyBestWave = $('lobbyBestWave');
+    this.lobbyKills = $('lobbyKills');
+    this.lobbyLastRun = $('lobbyLastRun');
+    this.lobbyWeapon = $('lobbyWeapon');
+    this.drawer = $('settingsDrawer');
+    this.drawerTitle = $('drawerTitle');
+    this.drawerCloseBtn = $('drawerClose');
+    this.drawerBackdrop = $('drawerBackdrop');
+    this.drawerTabs = Array.prototype.slice.call(document.querySelectorAll('[data-drawer]'));
+    this.settingsGroups = this.settingsPanel
+      ? Array.prototype.slice.call(this.settingsPanel.querySelectorAll('.settings-group'))
+      : [];
+    this.footHint = $('footHint');
+
     this.hitTimer = 0;
     this.hudCache = {};
     this.flashValue = 0;
@@ -133,6 +154,7 @@ export class UI {
     this.lastGap = -1;
 
     this.bindSettings();
+    this.bindLobby();
     this.applyCrosshair();
   }
 
@@ -366,6 +388,7 @@ export class UI {
 
   setVersion(version) {
     if (this.versionValue) this.versionValue.textContent = `v${version}`;
+    if (this.lobbyVersion) this.lobbyVersion.textContent = `v${version}`;
   }
 
   /** Отрисовка состояния апдейтера (см. updater.js). */
@@ -399,6 +422,7 @@ export class UI {
 
   setSensValue(value) {
     const text = Number(value).toFixed(2);
+    if (this.lobbySens) this.lobbySens.textContent = text;
     if (this.sensValue) this.sensValue.textContent = text;
     if (this.qSensValue) this.qSensValue.textContent = text;
     if (this.sensInput) this.sensInput.value = String(Math.round(value * 100));
@@ -459,6 +483,7 @@ export class UI {
     if (this.buttonsScale) this.buttonsScale.value = String(Math.round(cfg.layout.scale * 100));
     if (this.buttonsScaleValue) this.buttonsScaleValue.textContent = `${Math.round(cfg.layout.scale * 100)}%`;
     if (this.fpsToggle) this.fpsToggle.checked = !!cfg.showFps;
+    this.syncLobbyMeta();
     this.applyCrosshair();
   }
 
@@ -485,6 +510,90 @@ export class UI {
 
   // ---------------- экраны ----------------
 
+  // ---------------- лобби ----------------
+
+  bindLobby() {
+    for (const tab of this.drawerTabs) {
+      tab.addEventListener('click', () => this.openDrawer(tab.dataset.drawer));
+    }
+    if (this.drawerCloseBtn) this.drawerCloseBtn.addEventListener('click', () => this.closeDrawer());
+    if (this.drawerBackdrop) this.drawerBackdrop.addEventListener('click', () => this.closeDrawer());
+    const dup = document.getElementById('knifeSkinBtnInDrawer');
+    if (dup) {
+      dup.addEventListener('click', () => {
+        if (this.onKnifeSkin) this.onKnifeSkin();
+      });
+    }
+  }
+
+  /** Открывает панель настроек и оставляет в ней только нужный раздел. */
+  openDrawer(tab) {
+    if (!this.drawer) return;
+    this.drawer.classList.remove('is-hidden');
+    for (const group of this.settingsGroups) {
+      const matches = !tab || group.dataset.tab === tab;
+      group.hidden = !matches;
+      if (matches) group.open = true;
+    }
+    for (const btn of this.drawerTabs) {
+      btn.classList.toggle('active', !!tab && btn.dataset.drawer === tab);
+    }
+    if (this.drawerTitle) {
+      const titles = {
+        controls: 'УПРАВЛЕНИЕ',
+        view: 'ПРИЦЕЛ И НОЖ',
+        graphics: 'ГРАФИКА',
+        updates: 'ОБНОВЛЕНИЯ',
+      };
+      this.drawerTitle.textContent = titles[tab] || 'НАСТРОЙКИ';
+    }
+    if (this.footHint) {
+      this.footHint.textContent = 'Настройки сохраняются сами';
+    }
+    this.syncSettingsUI();
+  }
+
+  closeDrawer() {
+    if (!this.drawer) return;
+    this.drawer.classList.add('is-hidden');
+    for (const btn of this.drawerTabs) btn.classList.remove('active');
+    for (const group of this.settingsGroups) group.hidden = false;
+  }
+
+  get drawerOpen() {
+    return !!(this.drawer && !this.drawer.classList.contains('is-hidden'));
+  }
+
+  /** Подписи в лобби: качество, гироскоп, чувствительность, ввод. */
+  syncLobbyMeta() {
+    const cfg = settings;
+    const qualityLabels = { auto: 'АВТО', low: 'БЫСТРО', medium: 'СРЕДНЕ', high: 'ВЫСОКО' };
+    if (this.lobbyQuality) this.lobbyQuality.textContent = qualityLabels[cfg.quality] || 'АВТО';
+    if (this.lobbyGyro) this.lobbyGyro.textContent = cfg.gyro.enabled ? 'ВКЛ' : 'ВЫКЛ';
+    if (this.lobbySens) this.lobbySens.textContent = Number(cfg.sensitivity).toFixed(2);
+  }
+
+  setLobbyInput(isTouch) {
+    if (this.lobbyInput) this.lobbyInput.textContent = isTouch ? 'КАСАНИЕ' : 'МЫШЬ И КЛАВИША';
+  }
+
+  setLobbyWeapon(text) {
+    if (this.lobbyWeapon && text) this.lobbyWeapon.textContent = text;
+  }
+
+  /** Статистика из localStorage: выходы, лучшая волна, убийства, последний бой. */
+  setLobbyStats(stats) {
+    if (!stats) return;
+    if (this.lobbyRuns) this.lobbyRuns.textContent = `${stats.runs} ВЫХОДОВ`;
+    if (this.lobbyBestWave) this.lobbyBestWave.textContent = String(stats.bestWave || 0);
+    if (this.lobbyKills) this.lobbyKills.textContent = String(stats.kills || 0);
+    if (this.lobbyLastRun) {
+      this.lobbyLastRun.textContent = stats.runs
+        ? `ВОЛНА ${stats.lastWave || 0} · ${stats.lastScore || 0}`
+        : '—';
+    }
+  }
+
   showScreen(name) {
     const map = { menu: this.menu, pause: this.pause, over: this.over };
     for (const key of Object.keys(map)) {
@@ -501,6 +610,8 @@ export class UI {
       }
       if (name) this.syncSettingsUI();
     }
+    this.closeDrawer();
+    if (name === 'menu') this.syncLobbyMeta();
   }
 
   setHudVisible(visible) {

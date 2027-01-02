@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import { CONFIG, settings, loadSettings, saveSettings, loadBest, saveBest } from './config.js';
+import {
+  CONFIG,
+  settings,
+  loadSettings,
+  saveSettings,
+  loadBest,
+  saveBest,
+  loadStats,
+  recordRun,
+} from './config.js';
 import { buildWorld } from './world.js';
 import { Player } from './player.js';
 import { WeaponSystem } from './weapon.js';
@@ -13,6 +22,7 @@ import { KNIFE_SKIN_KEYS, knifeSkin } from './models/knife.js';
 import { Gyro } from './gyro.js';
 import { LayoutEditor, applyTouchLayout } from './touchlayout.js';
 import { Updater, formatSize } from './updater.js';
+import { Lobby } from './lobby.js';
 import { APP_VERSION } from './version.js';
 
 // Пресеты графики. pixelBudget — сколько пикселей рендерим всего (а не «во сколько раз»):
@@ -100,6 +110,9 @@ class Game {
     this.canvas = document.getElementById('game');
     this.initRenderer();
     this.initScene();
+    // отдельная сцена лобби: пока игрок в меню, показываем нож на подиуме
+    this.lobby = new Lobby();
+    this.lobby.setSkin(settings.knifeSkin);
     this.initInput();
     this.bindUI();
     this.onResize();
@@ -115,6 +128,9 @@ class Game {
     });
 
     this.ui.setVersion(APP_VERSION);
+    this.ui.setLobbyStats(loadStats());
+    this.ui.setLobbyWeapon('НОЖ-БАБОЧКА');
+    this.ui.setLobbyInput(this.input ? this.input.isTouch : true);
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.ui.setFpsVisible(!!settings.showFps);
     this.ui.setUpdateState(this.updater);
@@ -373,6 +389,7 @@ class Game {
     this.camera.fov = this.camera.aspect < 1 ? 92 : 76;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    if (this.lobby) this.lobby.resize(w / h);
     this.applyRenderScale();
     applyTouchLayout();
     this.canvas.style.width = '100%';
@@ -400,14 +417,21 @@ class Game {
     if (this.state !== 'playing') {
       // меню и пауза не требуют 60 кадров: экономим батарею и не греем телефон
       this.perf.renderAcc += dt;
-      if (this.perf.renderAcc < 0.055) return;
+      // лобби крутит нож: 30 кадров достаточно, чтобы вращение было плавным,
+      // но телефон в меню не грелся
+      if (this.perf.renderAcc < 0.033) return;
       dt = Math.min(0.06, this.perf.renderAcc);
       this.perf.renderAcc = 0;
     }
 
     this.update(dt);
     this.updateShadowTick(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (this.state === 'menu' && this.lobby) {
+      this.lobby.update(dt);
+      this.renderer.render(this.lobby.scene, this.lobby.camera);
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   /** Тени пересчитываем ~12 раз в секунду вместо каждого кадра: это целый лишний проход сцены. */
@@ -777,6 +801,7 @@ class Game {
     settings.knifeSkin = skin.key;
     saveSettings();
     this.weapon.setKnifeSkin(skin.key);
+    if (this.lobby) this.lobby.setSkin(skin.key);
     this.ui.setKnifeSkin(skin.key, skin.label);
     this.ui.toast(`НОЖ: ${skin.label.toUpperCase()}`, 1.2);
     return skin.key;
@@ -947,6 +972,7 @@ class Game {
       saveBest(this.best);
       this.ui.setBest(this.best);
     }
+    this.ui.setLobbyStats(recordRun({ wave: this.wave, kills: this.kills, score: this.score }));
     this.ui.showScreen('over');
   }
 

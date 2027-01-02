@@ -187,6 +187,43 @@ export function saveBest(value) {
   }
 }
 
+/** Счётчики лобби: сколько было выходов на арену, сколько убито, лучшая волна. */
+export const STATS_KEY = 'gryaz-arena-stats-v1';
+
+const EMPTY_STATS = { runs: 0, kills: 0, bestWave: 0, lastWave: 0, lastKills: 0, lastScore: 0 };
+
+export function loadStats() {
+  try {
+    const raw = localStorage.getItem(STATS_KEY);
+    if (!raw) return { ...EMPTY_STATS };
+    const parsed = JSON.parse(raw);
+    return { ...EMPTY_STATS, ...parsed };
+  } catch (err) {
+    return { ...EMPTY_STATS };
+  }
+}
+
+export function saveStats(stats) {
+  try {
+    localStorage.setItem(STATS_KEY, JSON.stringify(stats));
+  } catch (err) {
+    /* ignore */
+  }
+}
+
+/** Дописывает результат боя в счётчики и возвращает новое состояние. */
+export function recordRun({ wave = 0, kills = 0, score = 0 } = {}) {
+  const stats = loadStats();
+  stats.runs += 1;
+  stats.kills += Math.max(0, Math.round(kills));
+  stats.bestWave = Math.max(stats.bestWave, Math.round(wave));
+  stats.lastWave = Math.round(wave);
+  stats.lastKills = Math.round(kills);
+  stats.lastScore = Math.round(score);
+  saveStats(stats);
+  return stats;
+}
+
 export function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }

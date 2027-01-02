@@ -6,8 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#07070c" />
-    <meta name="description" content="Грязь: Арена — неоновый 3D-шутер от первого лица. Волны роботов, бесконечный бой." />
+    <meta name="theme-color" content="#0a0908" />
+    <meta
+      name="description"
+      content="Грязь: Арена — 3D-арена от первого лица. Волны роботов, нож-бабочка, бесконечный бой."
+    />
     <title>Грязь: Арена</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -47,14 +50,14 @@
         <div class="bottom-left">
           <div class="vitals">
             <div class="vital">
-              <span class="vital-icon">♥</span>
+              <span class="vital-icon">HP</span>
               <div class="vital-body">
                 <div class="vital-bar"><i id="hpBar"></i></div>
                 <span id="hpValue" class="vital-num">100</span>
               </div>
             </div>
             <div class="vital armor">
-              <span class="vital-icon">▣</span>
+              <span class="vital-icon">AR</span>
               <div class="vital-body">
                 <div class="vital-bar"><i id="armorBar"></i></div>
                 <span id="armorValue" class="vital-num">0</span>
@@ -66,7 +69,7 @@
 
         <div class="weapon-chip" id="weaponChip">
           <span id="weaponName">АВТОМАТ</span>
-          <button id="weaponSwapHud" class="weapon-swap" aria-label="Сменить оружие">⇄</button>
+          <button id="weaponSwapHud" class="weapon-swap" aria-label="Сменить оружие">СМЕНИТЬ</button>
         </div>
 
         <div class="fps-counter is-hidden" id="fpsCounter">--</div>
@@ -84,13 +87,13 @@
         <div class="kill-feed" id="killFeed"></div>
 
         <button class="hud-pause" id="hudPause" aria-label="Пауза">II</button>
-        <button class="hud-gear" id="hudSettings" aria-label="Настройки управления">⚙</button>
+        <button class="hud-gear" id="hudSettings" aria-label="Настройки управления">НАСТР</button>
 
         <!-- быстрые настройки управления прямо в бою -->
         <div id="quick" class="quick is-hidden">
           <div class="quick-head">
             <span>Управление в бою</span>
-            <button id="quickClose" class="quick-close" aria-label="Закрыть">✓</button>
+            <button id="quickClose" class="quick-close" aria-label="Закрыть">ЗАКРЫТЬ</button>
           </div>
 
           <label class="quick-row">
@@ -167,195 +170,303 @@
         </div>
       </div>
 
-      <!-- ============ МЕНЮ ============ -->
-      <div id="menu" class="screen">
-        <div class="screen-inner">
-          <div class="logo">
-            <h1>ГРЯЗЬ<span>:</span>АРЕНА</h1>
-            <p class="tagline">неоновый полигон · волны роботов · выживи как можно дольше</p>
-          </div>
+      <!-- ============ ЛОББИ ============ -->
+      <div id="menu" class="screen lobby">
+        <div class="lobby-wrap">
+          <header class="lobby-head">
+            <div class="brand">
+              <span class="brand-title">ГРЯЗЬ</span>
+              <span class="brand-rule"></span>
+              <span class="brand-sub">АРЕНА</span>
+            </div>
+            <div class="head-right">
+              <span class="chip" id="lobbyMode">ВОЛНЫ · БЕСКОНЕЧНО</span>
+              <span class="chip mono" id="lobbyVersion">v0.0.0</span>
+            </div>
+          </header>
 
-          <button class="btn primary" id="playBtn">ИГРАТЬ</button>
-
-          <!-- общая панель настроек, при открытии паузы переезжает туда -->
-          <div id="settingsPanel" class="settings-panel">
-            <details class="settings-group" open>
-              <summary>Управление</summary>
-              <label class="row">
-                <span>Чувствительность</span>
-                <input id="sensInput" type="range" min="20" max="240" value="100" />
-                <b id="sensValue">1.00</b>
-              </label>
-              <label class="row">
-                <span>Свайп-прицел</span>
-                <input id="touchLook" type="range" min="60" max="500" step="10" value="240" />
-                <b id="touchLookValue">2.4</b>
-              </label>
-              <label class="row">
-                <span>Свайп по «огонь»</span>
-                <input id="fireDragLook" type="range" min="20" max="250" step="5" value="115" />
-                <b id="fireDragLookValue">1.15</b>
-              </label>
-              <label class="row">
-                <span>Гироскоп</span>
-                <span class="switch">
-                  <input id="gyroToggle" type="checkbox" />
-                  <i></i>
-                </span>
-              </label>
-              <label class="row">
-                <span>Сила гироскопа</span>
-                <input id="gyroStrength" type="range" min="30" max="200" value="100" />
-                <b id="gyroStrengthValue">1.00</b>
-              </label>
-              <label class="row">
-                <span>Сглаживание</span>
-                <input id="gyroSmooth" type="range" min="0" max="85" step="5" value="0" />
-                <b id="gyroSmoothValue">0%</b>
-              </label>
-              <label class="row">
-                <span>Инверсия наклона</span>
-                <span class="switch">
-                  <input id="gyroInvert" type="checkbox" />
-                  <i></i>
-                </span>
-              </label>
-              <div class="row actions">
-                <button id="gyroRecenter" class="btn ghost tiny">ЦЕНТР ПРИЦЕЛА</button>
+          <div class="lobby-body">
+            <!-- левая колонка: что уже сделано -->
+            <section class="panel panel-profile">
+              <div class="panel-head">
+                <span class="kicker">ПРОФИЛЬ</span>
+                <span class="panel-num mono" id="lobbyRuns">0 ВЫХОДОВ</span>
               </div>
-            </details>
-
-            <details class="settings-group">
-              <summary>Прицел</summary>
-              <label class="row">
-                <span>Форма</span>
-                <select id="crossStyle">
-                  <option value="cross">Перекрестие</option>
-                  <option value="crossdot">Перекрестие + точка</option>
-                  <option value="dot">Точка</option>
-                  <option value="ring">Кольцо</option>
-                </select>
-              </label>
-              <label class="row">
-                <span>Размер</span>
-                <input id="crossSize" type="range" min="60" max="170" value="100" />
-                <b id="crossSizeValue">100%</b>
-              </label>
-              <div class="row swatches-row">
-                <span>Цвет</span>
-                <div class="swatches" id="crossSwatches">
-                  <button class="swatch" data-color="#9ffcff" style="--sw: #9ffcff" aria-label="Голубой"></button>
-                  <button class="swatch" data-color="#7dff9b" style="--sw: #7dff9b" aria-label="Зелёный"></button>
-                  <button class="swatch" data-color="#ff5fa2" style="--sw: #ff5fa2" aria-label="Розовый"></button>
-                  <button class="swatch" data-color="#ffffff" style="--sw: #ffffff" aria-label="Белый"></button>
-                  <button class="swatch" data-color="#ffb347" style="--sw: #ffb347" aria-label="Оранжевый"></button>
+              <div class="stat-big">
+                <span class="stat-label">РЕКОРД</span>
+                <span class="stat-value mono"><b id="bestValue">0</b></span>
+              </div>
+              <div class="stat-rows">
+                <div class="stat-row">
+                  <span>Лучшая волна</span>
+                  <b class="mono" id="lobbyBestWave">0</b>
+                </div>
+                <div class="stat-row">
+                  <span>Убито всего</span>
+                  <b class="mono" id="lobbyKills">0</b>
+                </div>
+                <div class="stat-row">
+                  <span>Последний бой</span>
+                  <b class="mono" id="lobbyLastRun">—</b>
                 </div>
               </div>
-            </details>
-
-            <details class="settings-group">
-              <summary>Нож-бабочка</summary>
-              <div class="row swatches-row">
-                <span>Скин</span>
-                <div class="swatches" id="knifeSkins">
-                  <button class="swatch" data-knife-skin="steel" style="--sw: #8f9bb3" aria-label="Сталь"></button>
-                  <button class="swatch" data-knife-skin="gold" style="--sw: #ffcf5c" aria-label="Золотой"></button>
-                  <button class="swatch" data-knife-skin="pinkgreen" style="--sw: #ff5fa2" aria-label="Розово-зелёный"></button>
-                  <button class="swatch" data-knife-skin="blue" style="--sw: #4b8cff" aria-label="Синий"></button>
-                </div>
-              </div>
-              <div class="row actions">
-                <button id="knifeSkinBtn" class="btn ghost tiny">СЛЕДУЮЩИЙ СКИН · K</button>
-              </div>
-            </details>
-
-            <details class="settings-group">
-              <summary>Кнопки</summary>
-              <label class="row">
-                <span>Размер кнопок</span>
-                <input id="buttonsScale" type="range" min="70" max="150" step="5" value="100" />
-                <b id="buttonsScaleValue">100%</b>
-              </label>
-              <div class="row actions">
-                <button id="layoutBtn" class="btn ghost tiny">РАССТАВИТЬ КНОПКИ</button>
-              </div>
-            </details>
-
-            <details class="settings-group">
-              <summary>Графика</summary>
-              <label class="row">
-                <span>Качество</span>
-                <select id="qualitySelect">
-                  <option value="auto">Авто (по FPS)</option>
-                  <option value="low">Быстрое</option>
-                  <option value="medium">Среднее</option>
-                  <option value="high">Высокое</option>
-                </select>
-                <em id="qualityHint" class="hint-text"></em>
-              </label>
-              <label class="row">
-                <span>Счётчик FPS</span>
-                <span class="switch">
-                  <input id="fpsToggle" type="checkbox" />
-                  <i></i>
-                </span>
-              </label>
-              <div class="row actions">
-                <button id="autoQualityBtn" class="btn ghost tiny">ПОДОБРАТЬ ГРАФИКУ</button>
-              </div>
-            </details>
-
-            <details class="settings-group" id="updatesGroup">
-              <summary>Обновления</summary>
-              <div class="row"><span>Версия</span><b id="versionValue">—</b></div>
-              <div class="row actions">
-                <button id="checkUpdateBtn" class="btn ghost tiny">ПРОВЕРИТЬ</button>
-                <button id="downloadUpdateBtn" class="btn primary tiny is-hidden">СКАЧАТЬ</button>
-              </div>
-              <div class="update-status" id="updateStatus">Нажмите «Проверить»</div>
-              <div class="update-progress is-hidden" id="updateProgress"><i id="updateProgressBar"></i></div>
-              <p class="update-hint" id="updateHint">
-                В APK обновление скачивается и ставится прямо из игры — APK заново искать не нужно.
+              <p class="panel-note">
+                Каждая волна злее предыдущей. Энергетик держит скорость девять секунд, броня гасит
+                удар в сорок.
               </p>
-            </details>
+            </section>
+
+            <!-- центр: 3D-нож на подиуме, панель без заливки -->
+            <section class="panel-showcase">
+              <div class="showcase-tag">
+                <span class="kicker">В РУКАХ</span>
+                <b id="lobbyWeapon">НОЖ-БАБОЧКА</b>
+              </div>
+              <div class="showcase-picker">
+                <span class="kicker">СКИН</span>
+                <div class="swatches" id="knifeSkins">
+                  <button class="swatch" data-knife-skin="steel" style="--sw: #8f9bb3" aria-label="Сталь">
+                    <i></i><span>Сталь</span>
+                  </button>
+                  <button class="swatch" data-knife-skin="gold" style="--sw: #ffcf5c" aria-label="Золотой">
+                    <i></i><span>Золото</span>
+                  </button>
+                  <button class="swatch" data-knife-skin="pinkgreen" style="--sw: #ff5fa2" aria-label="Розово-зелёный">
+                    <i></i><span>Неон</span>
+                  </button>
+                  <button class="swatch" data-knife-skin="blue" style="--sw: #4b8cff" aria-label="Синий">
+                    <i></i><span>Синий</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            <!-- правая колонка: запуск -->
+            <section class="panel panel-launch">
+              <div class="panel-head">
+                <span class="kicker">ГОТОВНОСТЬ</span>
+                <span class="panel-num mono" id="lobbyQuality">АВТО</span>
+              </div>
+              <button class="btn primary big" id="playBtn">В БОЙ</button>
+              <div class="launch-rows">
+                <div class="stat-row">
+                  <span>Управление</span>
+                  <b id="lobbyInput">КАСАНИЕ</b>
+                </div>
+                <div class="stat-row">
+                  <span>Гироскоп</span>
+                  <b id="lobbyGyro">ВЫКЛ</b>
+                </div>
+                <div class="stat-row">
+                  <span>Чувствительность</span>
+                  <b class="mono" id="lobbySens">1.00</b>
+                </div>
+              </div>
+              <button class="btn ghost" id="knifeSkinBtn">СЛЕДУЮЩИЙ СКИН · K</button>
+            </section>
           </div>
 
-          <div class="controls-help" id="helpDesktop">
-            <div><kbd>W A S D</kbd><span>движение</span></div>
-            <div><kbd>Мышь</kbd><span>прицел</span></div>
-            <div><kbd>ЛКМ</kbd><span>огонь</span></div>
-            <div><kbd>R</kbd><span>перезарядка</span></div>
-            <div><kbd>Q</kbd><span>нож / автомат</span></div>
-            <div><kbd>Shift</kbd><span>бег</span></div>
-            <div><kbd>Space</kbd><span>прыжок</span></div>
-            <div><kbd>Esc</kbd><span>пауза</span></div>
-          </div>
-          <div class="controls-help is-hidden" id="helpTouch">
-            <div><kbd>Левый стик</kbd><span>движение</span></div>
-            <div><kbd>Свайп справа</kbd><span>прицел</span></div>
-            <div><kbd>ОГОНЬ</kbd><span>стрельба + прицел</span></div>
-            <div><kbd>⇄</kbd><span>смена оружия</span></div>
-            <div><kbd>Гироскоп</kbd><span>доводка прицела</span></div>
-          </div>
+          <!-- подвал: разделы настроек -->
+          <footer class="lobby-foot">
+            <nav class="foot-tabs">
+              <button class="tab" data-drawer="controls">УПРАВЛЕНИЕ</button>
+              <button class="tab" data-drawer="view">ПРИЦЕЛ И НОЖ</button>
+              <button class="tab" data-drawer="graphics">ГРАФИКА</button>
+              <button class="tab" data-drawer="updates" id="updatesTab">ОБНОВЛЕНИЯ</button>
+            </nav>
+            <span class="foot-hint" id="footHint">Жми «В БОЙ», когда готов</span>
+          </footer>
+        </div>
 
-          <p class="best">Рекорд: <b id="bestValue">0</b></p>
+        <!-- общая панель настроек: открывается из подвала, при паузе переезжает туда -->
+        <div id="settingsDrawer" class="drawer is-hidden">
+          <div class="drawer-backdrop" id="drawerBackdrop"></div>
+          <div class="drawer-panel">
+            <div class="drawer-head">
+              <span id="drawerTitle">НАСТРОЙКИ</span>
+              <button class="drawer-close" id="drawerClose" aria-label="Закрыть">ЗАКРЫТЬ</button>
+            </div>
+            <div class="drawer-body">
+              <div id="settingsPanel" class="settings-panel">
+                <details class="settings-group" data-tab="controls" open>
+                  <summary>Управление</summary>
+                  <label class="row">
+                    <span>Чувствительность</span>
+                    <input id="sensInput" type="range" min="20" max="240" value="100" />
+                    <b id="sensValue">1.00</b>
+                  </label>
+                  <label class="row">
+                    <span>Свайп-прицел</span>
+                    <input id="touchLook" type="range" min="60" max="500" step="10" value="240" />
+                    <b id="touchLookValue">2.4</b>
+                  </label>
+                  <label class="row">
+                    <span>Свайп по «огонь»</span>
+                    <input id="fireDragLook" type="range" min="20" max="250" step="5" value="115" />
+                    <b id="fireDragLookValue">1.15</b>
+                  </label>
+                  <label class="row">
+                    <span>Гироскоп</span>
+                    <span class="switch">
+                      <input id="gyroToggle" type="checkbox" />
+                      <i></i>
+                    </span>
+                  </label>
+                  <label class="row">
+                    <span>Сила гироскопа</span>
+                    <input id="gyroStrength" type="range" min="30" max="200" value="100" />
+                    <b id="gyroStrengthValue">1.00</b>
+                  </label>
+                  <label class="row">
+                    <span>Сглаживание</span>
+                    <input id="gyroSmooth" type="range" min="0" max="85" step="5" value="0" />
+                    <b id="gyroSmoothValue">0%</b>
+                  </label>
+                  <label class="row">
+                    <span>Инверсия наклона</span>
+                    <span class="switch">
+                      <input id="gyroInvert" type="checkbox" />
+                      <i></i>
+                    </span>
+                  </label>
+                  <div class="row actions">
+                    <button id="gyroRecenter" class="btn ghost tiny">ЦЕНТР ПРИЦЕЛА</button>
+                  </div>
+                </details>
+
+                <details class="settings-group" data-tab="view">
+                  <summary>Прицел</summary>
+                  <label class="row">
+                    <span>Форма</span>
+                    <select id="crossStyle">
+                      <option value="cross">Перекрестие</option>
+                      <option value="crossdot">Перекрестие + точка</option>
+                      <option value="dot">Точка</option>
+                      <option value="ring">Кольцо</option>
+                    </select>
+                  </label>
+                  <label class="row">
+                    <span>Размер</span>
+                    <input id="crossSize" type="range" min="60" max="170" value="100" />
+                    <b id="crossSizeValue">100%</b>
+                  </label>
+                  <div class="row swatches-row">
+                    <span>Цвет</span>
+                    <div class="swatches" id="crossSwatches">
+                      <button class="swatch" data-color="#9ffcff" style="--sw: #9ffcff" aria-label="Голубой"><i></i></button>
+                      <button class="swatch" data-color="#7dff9b" style="--sw: #7dff9b" aria-label="Зелёный"><i></i></button>
+                      <button class="swatch" data-color="#ff5fa2" style="--sw: #ff5fa2" aria-label="Розовый"><i></i></button>
+                      <button class="swatch" data-color="#ffffff" style="--sw: #ffffff" aria-label="Белый"><i></i></button>
+                      <button class="swatch" data-color="#ffb347" style="--sw: #ffb347" aria-label="Оранжевый"><i></i></button>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="settings-group" data-tab="view">
+                  <summary>Нож-бабочка</summary>
+                  <p class="row-note">Скин выбирается в лобби — там же видно модель в 3D.</p>
+                  <div class="row actions">
+                    <button class="btn ghost tiny" id="knifeSkinBtnInDrawer">СЛЕДУЮЩИЙ СКИН · K</button>
+                  </div>
+                </details>
+
+                <details class="settings-group" data-tab="controls">
+                  <summary>Кнопки</summary>
+                  <label class="row">
+                    <span>Размер кнопок</span>
+                    <input id="buttonsScale" type="range" min="70" max="150" step="5" value="100" />
+                    <b id="buttonsScaleValue">100%</b>
+                  </label>
+                  <div class="row actions">
+                    <button id="layoutBtn" class="btn ghost tiny">РАССТАВИТЬ КНОПКИ</button>
+                  </div>
+                </details>
+
+                <details class="settings-group" data-tab="graphics">
+                  <summary>Графика</summary>
+                  <label class="row">
+                    <span>Качество</span>
+                    <select id="qualitySelect">
+                      <option value="auto">Авто (по FPS)</option>
+                      <option value="low">Быстрое</option>
+                      <option value="medium">Среднее</option>
+                      <option value="high">Высокое</option>
+                    </select>
+                    <em id="qualityHint" class="hint-text"></em>
+                  </label>
+                  <label class="row">
+                    <span>Счётчик FPS</span>
+                    <span class="switch">
+                      <input id="fpsToggle" type="checkbox" />
+                      <i></i>
+                    </span>
+                  </label>
+                  <div class="row actions">
+                    <button id="autoQualityBtn" class="btn ghost tiny">ПОДОБРАТЬ ГРАФИКУ</button>
+                  </div>
+                </details>
+
+                <details class="settings-group" id="updatesGroup" data-tab="updates">
+                  <summary>Обновления</summary>
+                  <div class="row"><span>Версия</span><b id="versionValue">—</b></div>
+                  <div class="row actions">
+                    <button id="checkUpdateBtn" class="btn ghost tiny">ПРОВЕРИТЬ</button>
+                    <button id="downloadUpdateBtn" class="btn primary tiny is-hidden">СКАЧАТЬ</button>
+                  </div>
+                  <div class="update-status" id="updateStatus">Нажмите «Проверить»</div>
+                  <div class="update-progress is-hidden" id="updateProgress"><i id="updateProgressBar"></i></div>
+                  <p class="update-hint" id="updateHint">
+                    В APK обновление скачивается и ставится прямо из игры — APK заново искать не нужно.
+                  </p>
+                </details>
+              </div>
+
+              <div class="drawer-help">
+                <div class="controls-help" id="helpDesktop">
+                  <div><kbd>W A S D</kbd><span>движение</span></div>
+                  <div><kbd>Мышь</kbd><span>прицел</span></div>
+                  <div><kbd>ЛКМ</kbd><span>огонь</span></div>
+                  <div><kbd>R</kbd><span>перезарядка</span></div>
+                  <div><kbd>Q</kbd><span>нож / автомат</span></div>
+                  <div><kbd>Shift</kbd><span>бег</span></div>
+                  <div><kbd>Space</kbd><span>прыжок</span></div>
+                  <div><kbd>Esc</kbd><span>пауза</span></div>
+                </div>
+                <div class="controls-help is-hidden" id="helpTouch">
+                  <div><kbd>Левый стик</kbd><span>движение</span></div>
+                  <div><kbd>Свайп справа</kbd><span>прицел</span></div>
+                  <div><kbd>ОГОНЬ</kbd><span>стрельба + прицел</span></div>
+                  <div><kbd>⇄</kbd><span>смена оружия</span></div>
+                  <div><kbd>Гироскоп</kbd><span>доводка прицела</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- ============ ПАУЗА ============ -->
       <div id="pause" class="screen is-hidden">
         <div class="screen-inner compact">
+          <div class="panel-head">
+            <span class="kicker">БОЙ ПРИОСТАНОВЛЕН</span>
+            <span class="panel-num mono" id="pauseWave">ВОЛНА 1</span>
+          </div>
           <h2>ПАУЗА</h2>
           <button class="btn primary" id="resumeBtn">ПРОДОЛЖИТЬ</button>
           <div class="settings-host" id="pauseSettingsHost"></div>
           <button class="btn ghost" id="restartBtn">НАЧАТЬ ЗАНОВО</button>
-          <button class="btn ghost" id="menuBtn">В МЕНЮ</button>
+          <button class="btn ghost" id="menuBtn">ВЫЙТИ В ЛОББИ</button>
         </div>
       </div>
 
       <!-- ============ КОНЕЦ ИГРЫ ============ -->
       <div id="over" class="screen is-hidden">
         <div class="screen-inner compact">
+          <div class="panel-head">
+            <span class="kicker">РЕЗУЛЬТАТ ВЫЛАЗКИ</span>
+            <span class="panel-num mono" id="overTag">—</span>
+          </div>
           <h2 class="dead">ВЫ УНИЧТОЖЕНЫ</h2>
           <div class="result-grid">
             <div><span>Волна</span><b id="finalWave">1</b></div>
@@ -364,13 +475,13 @@
           </div>
           <p class="best">Рекорд: <b id="bestValue2">0</b></p>
           <button class="btn primary" id="againBtn">ЕЩЁ РАЗ</button>
-          <button class="btn ghost" id="overMenuBtn">В МЕНЮ</button>
+          <button class="btn ghost" id="overMenuBtn">В ЛОББИ</button>
         </div>
       </div>
 
       <div id="loader" class="loader">
-        <div class="loader-ring"></div>
-        <span>загрузка арены…</span>
+        <div class="loader-bar"><i></i></div>
+        <span>СБОРКА АРЕНЫ</span>
       </div>
     </div>
 

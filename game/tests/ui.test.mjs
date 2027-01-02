@@ -130,6 +130,49 @@ if (!game) {
 
 check('стартовый экран — меню', !$('menu').classList.contains('is-hidden'));
 check('HUD скрыт в меню', $('hud').classList.contains('is-hidden'));
+
+// ---------- лобби ----------
+check(
+  'в лобби большая кнопка выхода на арену',
+  text('playBtn') === 'В БОЙ',
+  text('playBtn'),
+);
+check(
+  'в лобби показана версия',
+  /^v\d+\.\d+\.\d+/.test(text('lobbyVersion')),
+  text('lobbyVersion'),
+);
+check(
+  'в лобби есть статистика профиля',
+  /ВЫХОДОВ/.test(text('lobbyRuns')) && !!$('lobbyKills'),
+  `${text('lobbyRuns')} · ${text('lobbyKills')}`,
+);
+check('панель настроек закрыта на старте', $('settingsDrawer').classList.contains('is-hidden'));
+$('updatesTab').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+check('вкладка открыла панель настроек', !$('settingsDrawer').classList.contains('is-hidden'));
+const groups = Array.from(window.document.querySelectorAll('#settingsPanel .settings-group'));
+check(
+  'в панели остался только выбранный раздел',
+  groups.filter((group) => !group.hidden).length === 1 && !$('updatesGroup').hidden,
+  groups.map((g) => `${g.dataset.tab}${g.hidden ? '·скрыт' : ''}`).join(' '),
+);
+check('заголовок панели совпадает с вкладкой', text('drawerTitle') === 'ОБНОВЛЕНИЯ', text('drawerTitle'));
+$('drawerClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+check('панель закрывается', $('settingsDrawer').classList.contains('is-hidden'));
+check(
+  'после закрытия разделы снова видны',
+  groups.every((group) => !group.hidden),
+);
+
+// лобби показывает нож в 3D и обновляет скин
+check('сцена лобби создана', !!game.lobby && !!game.lobby.knife);
+game.setKnifeSkin('gold');
+check(
+  'смена скина доезжает до лобби',
+  game.lobby.skinKey === 'gold' && game.lobby.knife.userData.skin === 'gold',
+  `${game.lobby.skinKey} / ${game.lobby.knife.userData.skin}`,
+);
+game.setKnifeSkin('steel');
 step(5);
 check('цикл рендера живёт', game.renderer.renders > 0, `renders=${game.renderer.renders}`);
 
