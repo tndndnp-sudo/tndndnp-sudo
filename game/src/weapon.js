@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildButterflyKnife, knifeSkin, KNIFE_SKINS } from './models/knife.js';
+import { buildKnife, knifeSkin, KNIFE_SKINS } from './models/knife.js';
 import { settings } from './config.js';
 import { CONFIG, clamp } from './config.js';
 
@@ -158,7 +158,7 @@ export class WeaponSystem {
       });
     }
     this.knifeSkin = knifeSkin(skinKey).key;
-    const model = buildButterflyKnife(this.knifeSkin);
+    const model = buildKnife(this.knifeSkin);
     root.add(model);
     this.knifeModel = model;
     this.knifeFlip = 0;

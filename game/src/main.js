@@ -129,7 +129,8 @@ class Game {
 
     this.ui.setVersion(APP_VERSION);
     this.ui.setLobbyStats(loadStats());
-    this.ui.setLobbyWeapon('НОЖ-БАБОЧКА');
+    this.ui.setLobbyWeapon(knifeSkin(settings.knifeSkin).label.toUpperCase());
+    this.ui.setLobbyPerk(knifeSkin(settings.knifeSkin).perkTitle, knifeSkin(settings.knifeSkin).perk);
     this.ui.setLobbyInput(this.input ? this.input.isTouch : true);
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.ui.setFpsVisible(!!settings.showFps);
@@ -146,6 +147,10 @@ class Game {
     this.loop = this.loop.bind(this);
     requestAnimationFrame(this.loop);
     setTimeout(() => this.ui.hideLoader(), 350);
+
+    // гироскоп, включённый в прошлый раз, должен включиться сам:
+    // раньше настройка сохранялась, но датчик после перезапуска никто не поднимал
+    if (settings.gyro.enabled) this.resumeGyro();
 
     // из APK — тихо проверяем обновления на GitHub при запуске
     if (this.updater.native) {
@@ -316,6 +321,12 @@ class Game {
       this.gyro.setInvert(settings.gyro.invert);
       saveSettings();
     };
+    this.ui.onSettingsOpen = (tab) => {
+      // настройки из боя: сначала пауза, потом общая панель — так игрок
+      // не получает урон, пока крутит ползунки
+      if (this.state === 'playing') this.pause();
+      this.ui.openDrawer(tab || 'controls');
+    };
     this.ui.onQuickToggle = (open) => {
       // панель открыта — не даём пальцу стрелять и крутить камеру под ней
       if (this.state === 'playing') this.input.setLookEnabled(!open);
@@ -323,7 +334,11 @@ class Game {
 
     this.ui.onWeaponSwap = () => this.weapon.toggle();
     this.ui.onKnifeSkin = (key) => this.setKnifeSkin(key);
-    this.ui.setKnifeSkin(settings.knifeSkin, knifeSkin(settings.knifeSkin).label);
+    this.ui.setKnifeSkin(
+      settings.knifeSkin,
+      knifeSkin(settings.knifeSkin).label,
+      knifeSkin(settings.knifeSkin).perkTitle,
+    );
     this.weapon.setKnifeSkin(settings.knifeSkin);
     this.ui.onFpsToggle = (enabled) => {
       settings.showFps = !!enabled;
@@ -474,8 +489,11 @@ class Game {
     // энергетик: ускорение бега и быстрая перезарядка
     if (this.energyTimer > 0) this.energyTimer = Math.max(0, this.energyTimer - dt);
     const boosted = this.energyTimer > 0;
-    this.player.speedBoost = boosted ? CONFIG.pickups.energySpeed : 1;
-    this.weapon.reloadSpeed = boosted ? 1 / CONFIG.pickups.energyReload : 1;
+    // способность ножа работает, только пока нож в руках
+    const perk = this.knifePerk();
+    this.player.speedBoost = (boosted ? CONFIG.pickups.energySpeed : 1) * perk.speed;
+    this.player.bhop = !!perk.bhop;
+    this.weapon.reloadSpeed = (boosted ? 1 / CONFIG.pickups.energyReload : 1) * perk.reload;
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
     this.gyro.consume(this.player, dt);
 
@@ -637,6 +655,16 @@ class Game {
 
     if (!hit) return;
 
+    // неоновый нож поджигает цель: 10 урона в секунду и зараза в радиусе метра
+    const perk = this.knifePerk();
+    if (perk.burn) {
+      const fresh = hit.enemy.ignite(K.burnTime);
+      const p = new THREE.Vector3(hit.enemy.pos.x, hit.enemy.def.centerY, hit.enemy.pos.z);
+      this.effects.flash(p, { color: 0x2f6bff, size: 2.4, life: 0.2 });
+      this.effects.burst(p, { count: 14, color: 0x49d7ff, speed: 4.5, size: 0.3, life: 0.45, gravity: -1.2 });
+      if (fresh) this.ui.toast('НЕОНОВЫЙ ОЖОГ', 0.9);
+    }
+
     const damage = K.damage * (hit.headshot ? K.headshotMultiplier : 1);
     const killed = this.enemies.damage(hit.enemy, damage, hit.headshot);
     this.effects.burst(new THREE.Vector3(hit.enemy.pos.x, hit.enemy.def.centerY, hit.enemy.pos.z), {
@@ -790,7 +818,24 @@ class Game {
     this.ui.toast(`+${Math.round(added)} БРОНИ`, 1.1);
   }
 
-  /** Смена скина ножа-бабочки: без аргумента — следующий по кругу. */
+  /**
+   * Способность выбранного ножа.
+   * Скорость, баннихоп и поджог работают, только пока нож в руках;
+   * ускоренная перезарядка — свойство самого ножа, она полезна и с автоматом.
+   */
+  knifePerk() {
+    const skin = knifeSkin(settings.knifeSkin);
+    const inHand = this.weapon.isMelee;
+    return {
+      skin,
+      reload: skin.reload || 1,
+      speed: inHand ? skin.speed || 1 : 1,
+      bhop: inHand && !!skin.bhop,
+      burn: inHand && !!skin.burn,
+    };
+  }
+
+  /** Смена скина ножа: без аргумента — следующий по кругу. */
   setKnifeSkin(key) {
     let next = key;
     if (!next) {
@@ -802,8 +847,8 @@ class Game {
     saveSettings();
     this.weapon.setKnifeSkin(skin.key);
     if (this.lobby) this.lobby.setSkin(skin.key);
-    this.ui.setKnifeSkin(skin.key, skin.label);
-    this.ui.toast(`НОЖ: ${skin.label.toUpperCase()}`, 1.2);
+    this.ui.setKnifeSkin(skin.key, skin.label, skin.perkTitle);
+    this.ui.toast(`НОЖ: ${skin.label.toUpperCase()} — ${skin.perkTitle.toUpperCase()}`, 1.8);
     return skin.key;
   }
 
@@ -868,7 +913,10 @@ class Game {
     this.syncHUD();
 
     if (!this.input.isTouch) this.input.requestLock();
-    if (settings.gyro.enabled) this.gyro.recenter();
+    if (settings.gyro.enabled) {
+      if (!this.gyro.enabled) this.resumeGyro();
+      this.gyro.recenter();
+    }
     applyTouchLayout();
     this.startNextWave();
   }
@@ -899,6 +947,22 @@ class Game {
   togglePause() {
     if (this.state === 'playing') this.pause();
     else if (this.state === 'paused') this.resume();
+  }
+
+  /** Поднимает датчик, если он был включён в настройках (без запроса железа заново). */
+  async resumeGyro() {
+    if (!this.gyro.supported || this.gyro.enabled) return this.gyro.enabled;
+    this.gyro.setStrength(settings.gyro.strength);
+    this.gyro.setInvert(settings.gyro.invert);
+    this.gyro.setSmoothing(settings.gyro.smoothing);
+    const ok = await this.gyro.enable();
+    if (!ok) {
+      // на iOS разрешение выдаётся только по нажатию: настройку не сбрасываем,
+      // попробуем ещё раз при старте боя (это уже жест игрока)
+      return false;
+    }
+    this.gyroCheckTimer = 3;
+    return true;
   }
 
   async toggleGyro(enabled) {

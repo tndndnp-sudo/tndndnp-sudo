@@ -138,6 +138,9 @@ class Enemy {
     this.spawnTimer = 0.4;
     this.strafeDir = Math.random() < 0.5 ? -1 : 1;
     this.strafeTimer = 1 + Math.random() * 1.8;
+    // неоновый ожог: сколько секунд гореть и когда тикнуть урон
+    this.burnTime = 0;
+    this.burnTick = 0;
     this.deadTimer = 0;
     this.walkPhase = Math.random() * Math.PI * 2;
     this.damage = def.damage;
@@ -575,6 +578,13 @@ class Enemy {
     }
   }
 
+  /** Поджигает врага неоновым ножом. Возвращает false, если уже горит. */
+  ignite(seconds = CONFIG.weapon.knife.burnTime) {
+    const fresh = this.burnTime <= 0;
+    this.burnTime = Math.max(this.burnTime, seconds);
+    return fresh;
+  }
+
   flash() {
     this.flashTimer = 0.12;
     this.bodyMat.emissiveIntensity = 0.22 + 0.12 * 9;
@@ -857,6 +867,8 @@ export class EnemyManager {
       }
     }
 
+    this.updateBurn(dt);
+
     this.projectiles.update(dt, {
       player,
       colliders: this.world.colliders,
@@ -889,11 +901,56 @@ export class EnemyManager {
     if (this.audio) this.audio.enemyShoot();
   }
 
+  /**
+   * Неоновый ожог: горящий враг теряет burnDps в секунду, и столько же
+   * получает каждый, кто стоит ближе метра к нему.
+   */
+  updateBurn(dt) {
+    const K = CONFIG.weapon.knife;
+    const burning = [];
+    for (const enemy of this.enemies) {
+      if (enemy.alive && enemy.burnTime > 0) burning.push(enemy);
+    }
+    if (!burning.length) return;
+
+    // сначала зараза перескакивает на соседей (по ещё не тронутым врагам),
+    // иначе двое рядом поджигали бы друг друга бесконечно
+    for (const source of burning) {
+      for (const other of this.enemies) {
+        if (other === source || !other.alive || other.burnTime > 0) continue;
+        const dx = other.pos.x - source.pos.x;
+        const dz = other.pos.z - source.pos.z;
+        if (dx * dx + dz * dz <= K.burnRadius * K.burnRadius) {
+          other.ignite(K.burnTime);
+          other.burnTick = 1;
+        }
+      }
+    }
+
+    for (const enemy of burning) {
+      enemy.burnTime = Math.max(0, enemy.burnTime - dt);
+      enemy.burnTick -= dt;
+      // свечение: неоновый синий, читается даже в темноте арены
+      if (enemy.burnTime > 0) {
+        enemy.bodyMat.emissive.setHex(0x2f6bff);
+        enemy.bodyMat.emissiveIntensity = 0.9 + Math.sin(enemy.burnTime * 12) * 0.25;
+      } else {
+        // догорел — возвращаем обычный цвет корпуса
+        enemy.bodyMat.emissive.setHex(enemy.def.accent);
+        enemy.bodyMat.emissiveIntensity = 0.22;
+      }
+      if (enemy.burnTick <= 0 && enemy.alive) {
+        enemy.burnTick = 1;
+        this.damage(enemy, K.burnDps, false, true);
+      }
+    }
+  }
+
   /** Наносит урон конкретному врагу. */
-  damage(enemy, amount, headshot) {
+  damage(enemy, amount, headshot, silent = false) {
     if (!enemy || !enemy.alive) return { killed: false };
     enemy.hp -= amount;
-    enemy.flash();
+    if (!silent) enemy.flash();
     if (enemy.hp <= 0) {
       enemy.hp = 0;
       enemy.alive = false;

@@ -45,6 +45,10 @@ export const CONFIG = {
       recoilPitch: 0.006,
       recoilYaw: 0.003,
       shake: 0.11,
+      // неоновый нож: сколько секунд горит цель, урон в секунду и радиус заразы
+      burnTime: 4,
+      burnDps: 10,
+      burnRadius: 1,
     },
   },
 

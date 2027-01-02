@@ -164,6 +164,51 @@ check(
   groups.every((group) => !group.hidden),
 );
 
+// способности ножей доезжают до игрока и оружия
+// смена оружия идёт через таймер анимации, а в меню кадров боя нет —
+// поэтому для проверки способностей ставим текущий нож напрямую
+const previousWeapon = game.weapon.current;
+game.weapon.current = 'knife';
+const perkOf = (key) => {
+  game.setKnifeSkin(key);
+  return game.knifePerk();
+};
+const goldPerk = perkOf('gold');
+check(
+  'золотой нож: двойная скорость и баннихоп',
+  goldPerk.speed === 2 && goldPerk.bhop === true,
+  `скорость ×${goldPerk.speed}, баннихоп ${goldPerk.bhop}`,
+);
+const bluePerk = perkOf('blue');
+check(
+  'синий нож: бег 1.2 и быстрая перезарядка',
+  Math.abs(bluePerk.speed - 1.2) < 1e-6 && bluePerk.reload < 0.8,
+  `скорость ×${bluePerk.speed}, перезарядка ×${bluePerk.reload.toFixed(2)}`,
+);
+const steelPerk = perkOf('steel');
+game.weapon.current = previousWeapon;
+check(
+  'кухонный нож: без бонусов',
+  steelPerk.speed === 1 && steelPerk.reload === 1 && steelPerk.bhop === false && steelPerk.burn === false,
+  `скорость ×${steelPerk.speed}, перезарядка ×${steelPerk.reload}`,
+);
+game.setKnifeSkin('steel');
+check(
+  'золото и сталь — разные модели ножа',
+  game.weapon.knifeModel.userData.handles === undefined,
+  game.weapon.knifeSkin,
+);
+game.setKnifeSkin('gold');
+check('у золота снова бабочка с рукоятями', !!game.weapon.knifeModel.userData.handles);
+game.setKnifeSkin('steel');
+game.weapon.switchTo('rifle');
+step(2);
+check(
+  'без ножа в руках бонусы не работают',
+  Math.abs(game.player.speedBoost - 1) < 1e-6 && game.player.bhop === false,
+  `скорость ${game.player.speedBoost.toFixed(2)}`,
+);
+
 // лобби показывает нож в 3D и обновляет скин
 check('сцена лобби создана', !!game.lobby && !!game.lobby.knife);
 game.setKnifeSkin('gold');
@@ -184,6 +229,27 @@ check('меню скрыто', $('menu').classList.contains('is-hidden'));
 check('HUD показан', !$('hud').classList.contains('is-hidden'));
 check('волна 1 в HUD', text('waveValue') === '1', text('waveValue'));
 check('патроны 30 в HUD', text('ammoValue') === '30', text('ammoValue'));
+
+// способность ножа применяется в бою
+game.weapon.current = 'knife';
+game.setKnifeSkin('gold');
+step(3);
+check(
+  'в бою с золотым ножом бег удваивается',
+  Math.abs(game.player.speedBoost - 2) < 1e-6 && game.player.bhop === true,
+  `скорость ${game.player.speedBoost.toFixed(2)}`,
+);
+game.setKnifeSkin('steel');
+step(3);
+check(
+  'с кухонным ножом скорость обычная',
+  Math.abs(game.player.speedBoost - 1) < 1e-6 && game.player.bhop === false,
+  `скорость ${game.player.speedBoost.toFixed(2)}`,
+);
+game.weapon.current = 'rifle';
+game.weapon.switchTimer = 0;
+game.weapon.switching = false;
+step(3);
 
 // тест про интерфейс, а не про выживание: враги бегают, но не ранят игрока
 game.enemies.onPlayerDamage = null;
@@ -282,6 +348,15 @@ check(
   `state=${game.state}, hidden=${$('pause').classList.contains('is-hidden')}, hp=${game.player.health.toFixed(0)}, alive=${game.player.alive}`,
 );
 check('панель настроек переехала в паузу', $('pauseSettingsHost').contains($('settingsPanel')));
+// кнопка «НАСТРОЙКИ» в паузе раскрывает полную панель поверх боя
+$('pauseSettingsBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+check(
+  'в паузе настройки открываются панелью',
+  !$('settingsDrawer').classList.contains('is-hidden'),
+  $('settingsDrawer').className,
+);
+$('drawerClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+check('панель настроек в паузе закрывается', $('settingsDrawer').classList.contains('is-hidden'));
 $('resumeBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
 step(2);
 check('продолжение возвращает в игру', game.state === 'playing');

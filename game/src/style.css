@@ -58,7 +58,9 @@ body {
 body {
   -webkit-user-select: none;
   user-select: none;
-  touch-action: none;
+  /* именно manipulation, а не none: иначе на телефоне не прокручиваются
+     списки настроек и не двигаются ползунки в панелях */
+  touch-action: manipulation;
   letter-spacing: 0.01em;
 }
 
@@ -76,6 +78,17 @@ canvas#game {
   width: 100%;
   height: 100%;
   touch-action: none;
+}
+
+/* всё, что должно прокручиваться, явно разрешает вертикальный палец */
+.drawer-body,
+.screen-inner.compact,
+.settings-host,
+.catalog,
+.info-card,
+.quick,
+.layout-editor .edit-hint {
+  touch-action: pan-y;
 }
 
 .is-hidden {
@@ -383,7 +396,9 @@ input[type="range"]::-moz-range-thumb {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 10;
+  /* выше тач-слоя: прозрачные зоны обзора иначе съедают нажатия
+     по панели настроек и кнопкам HUD */
+  z-index: 14;
   font-size: var(--ui);
 }
 
@@ -1085,6 +1100,7 @@ input[type="range"]::-moz-range-thumb {
   position: absolute;
   inset: 0;
   z-index: 20;
+  touch-action: manipulation;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1199,6 +1215,16 @@ input[type="range"]::-moz-range-thumb {
   font-size: clamp(13px, 2vmin, 20px);
   letter-spacing: 0.2em;
   text-transform: uppercase;
+}
+
+.showcase-perk {
+  max-width: 26ch;
+  margin: 3px auto 0;
+  font-size: 0.76em;
+  line-height: 1.35;
+  color: var(--brass);
+  text-transform: none;
+  letter-spacing: 0.04em;
 }
 
 .showcase-picker {

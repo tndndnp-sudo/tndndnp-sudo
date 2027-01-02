@@ -125,6 +125,7 @@ export class UI {
     this.onGyroSmoothing = null;
     this.onGyroInvert = null;
     this.onQuickToggle = null;
+    this.onSettingsOpen = null;
 
     // лобби: подписи, выдвижная панель, вкладки
     this.lobbyVersion = $('lobbyVersion');
@@ -137,11 +138,14 @@ export class UI {
     this.lobbyKills = $('lobbyKills');
     this.lobbyLastRun = $('lobbyLastRun');
     this.lobbyWeapon = $('lobbyWeapon');
+    this.lobbyPerk = $('lobbyPerk');
+    this.lobbyPerkText = $('lobbyPerkText');
     this.drawer = $('settingsDrawer');
     this.drawerTitle = $('drawerTitle');
     this.drawerCloseBtn = $('drawerClose');
     this.drawerBackdrop = $('drawerBackdrop');
     this.drawerTabs = Array.prototype.slice.call(document.querySelectorAll('[data-drawer]'));
+    this.pauseSettingsBtn = $('pauseSettingsBtn');
     this.settingsGroups = this.settingsPanel
       ? Array.prototype.slice.call(this.settingsPanel.querySelectorAll('.settings-group'))
       : [];
@@ -365,11 +369,22 @@ export class UI {
   // ---------------- оружие / fps / обновления ----------------
 
   /** Активный скин ножа: подсвечивает выбранный кружок и подпись кнопки. */
-  setKnifeSkin(key, label) {
+  setKnifeSkin(key, label, perkTitle) {
     for (const swatch of this.knifeSwatches) {
       swatch.classList.toggle('active', swatch.dataset.knifeSkin === key);
     }
-    if (this.knifeSkinBtn && label) this.knifeSkinBtn.textContent = `СКИН: ${label.toUpperCase()} · K`;
+    if (this.knifeSkinBtn && label) this.knifeSkinBtn.textContent = `НОЖ: ${label.toUpperCase()} · K`;
+    if (label) this.setLobbyWeapon(label.toUpperCase());
+    if (perkTitle) {
+      const skin = this.knifeSwatches.find((s) => s.dataset.knifeSkin === key);
+      this.setLobbyPerk(perkTitle, skin ? skin.dataset.perk : '');
+    }
+  }
+
+  /** Подпись способности выбранного ножа в лобби. */
+  setLobbyPerk(title, text) {
+    if (this.lobbyPerk && title) this.lobbyPerk.textContent = title;
+    if (this.lobbyPerkText && text) this.lobbyPerkText.textContent = text;
   }
 
   setWeapon(name, isMelee) {
@@ -517,6 +532,12 @@ export class UI {
       tab.addEventListener('click', () => this.openDrawer(tab.dataset.drawer));
     }
     if (this.drawerCloseBtn) this.drawerCloseBtn.addEventListener('click', () => this.closeDrawer());
+    if (this.pauseSettingsBtn) {
+      this.pauseSettingsBtn.addEventListener('click', () => {
+        if (this.onSettingsOpen) this.onSettingsOpen('controls');
+        else this.openDrawer('controls');
+      });
+    }
     if (this.drawerBackdrop) this.drawerBackdrop.addEventListener('click', () => this.closeDrawer());
     const dup = document.getElementById('knifeSkinBtnInDrawer');
     if (dup) {

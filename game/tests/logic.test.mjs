@@ -123,6 +123,47 @@ check('прыжок работает', jumped);
 for (let i = 0; i < 120; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
 check('игрок приземлился', player.pos.y === 0);
 
+// --- баннихоп (золотой нож) ---
+player.reset();
+player.bhop = true;
+// разгон вперёд
+for (let i = 0; i < 90; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+const bhopSpeed = Math.hypot(player.vel.x, player.vel.z);
+// прыжок и полёт: скорость не должна просесть
+for (let i = 0; i < 40; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+const airSpeed = Math.hypot(player.vel.x, player.vel.z);
+check(
+  'баннихоп держит разгон в воздухе',
+  airSpeed > bhopSpeed * 0.9,
+  `${bhopSpeed.toFixed(2)} → ${airSpeed.toFixed(2)}`,
+);
+// в воздухе баннихоп рулится как на земле, без него — вяло
+const inputJumpForward = { ...inputForward, hasAction: (name) => name === 'jump' };
+const inputStrafe = {
+  look: { x: 0, y: 0 },
+  getMove: () => ({ x: 1, y: 0, length: 1 }),
+  isSprinting: () => false,
+  hasAction: () => false,
+  firing: false,
+};
+const airTurn = (bhop) => {
+  player.reset();
+  player.bhop = bhop;
+  for (let i = 0; i < 60; i++) player.update(1 / 60, inputForward, world.colliders, world.half, audio);
+  for (let i = 0; i < 4; i++) player.update(1 / 60, inputJumpForward, world.colliders, world.half, audio);
+  for (let i = 0; i < 8; i++) player.update(1 / 60, inputStrafe, world.colliders, world.half, audio);
+  return player.vel.x;
+};
+const bhopTurn = airTurn(true);
+const plainTurn = airTurn(false);
+check(
+  'баннихоп в воздухе рулится резче обычного прыжка',
+  bhopTurn > plainTurn * 1.1,
+  `с баннихопом ${bhopTurn.toFixed(2)}, без ${plainTurn.toFixed(2)}`,
+);
+player.reset();
+for (let i = 0; i < 60; i++) player.update(1 / 60, inputIdle, world.colliders, world.half, audio);
+
 // --- оружие ---
 const startAmmo = weapon.ammo;
 let shots = 0;
@@ -490,7 +531,7 @@ check(
 const { EXTRA_CHARACTERS, EXTRA_TYPES, buildExtraModel, modelPartCount } = await import(
   '../src/models/characters.js'
 );
-const { buildButterflyKnife, KNIFE_SKINS, KNIFE_SKIN_KEYS } = await import('../src/models/knife.js');
+const { buildButterflyKnife, buildKnife, buildKitchenKnife, KNIFE_SKINS, KNIFE_SKIN_KEYS } = await import('../src/models/knife.js');
 const { buildPickupModel, PICKUP_KINDS } = await import('../src/models/pickups.js');
 
 const countMeshes = (obj) => {
@@ -580,19 +621,46 @@ check(
   KNIFE_SKIN_KEYS.length === 4 && ['gold', 'pinkgreen', 'blue'].every((key) => KNIFE_SKIN_KEYS.includes(key)),
   KNIFE_SKIN_KEYS.join(', '),
 );
-const knives = KNIFE_SKIN_KEYS.map((key) => buildButterflyKnife(key));
+const butterflies = ['gold', 'pinkgreen', 'blue'].map((key) => buildButterflyKnife(key));
 check(
   'у бабочки две рукояти на шарнирах и клинок',
-  knives.every((k) => k.userData.handles.length === 2 && !!k.userData.blade && !!k.userData.edge),
+  butterflies.every((k) => k.userData.handles.length === 2 && !!k.userData.blade && !!k.userData.edge),
+);
+const steelKnife = buildKnife('steel');
+check(
+  'сталь — обычный кухонный нож без шарниров',
+  steelKnife.userData.skin === 'steel' && !steelKnife.userData.handles && !!steelKnife.userData.blade,
+  `мешей ${countMeshes(steelKnife)}`,
+);
+check(
+  'у каждого скина своя способность',
+  KNIFE_SKINS.every((skin) => typeof skin.perk === 'string' && skin.perk.length > 10),
+  KNIFE_SKINS.map((skin) => `${skin.key}:${skin.perkTitle}`).join(' | '),
+);
+const perk = (key) => KNIFE_SKINS.find((skin) => skin.key === key);
+check(
+  'золото — двойная скорость и баннихоп',
+  perk('gold').speed === 2 && perk('gold').bhop === true,
+  `скорость ${perk('gold').speed}, баннихоп ${perk('gold').bhop}`,
+);
+check(
+  'синий — бег 1.2 и быстрая перезарядка',
+  Math.abs(perk('blue').speed - 1.2) < 1e-6 && perk('blue').reload < 0.8,
+  `скорость ${perk('blue').speed}, перезарядка ×${perk('blue').reload.toFixed(2)}`,
+);
+check(
+  'кухонный и неон не ускоряют бег',
+  perk('steel').speed === 1 && perk('pinkgreen').speed === 1,
 );
 check(
   'скины различаются цветом',
   new Set(KNIFE_SKINS.map((skin) => `${skin.blade}-${skin.handleA}-${skin.handleB}`)).size === KNIFE_SKINS.length,
 );
+const allKnives = KNIFE_SKIN_KEYS.map((key) => buildKnife(key));
 check(
   'золотой клинок не уходит в чёрный',
-  knives.every((k) => (k.userData.blade.material.metalness || 0) <= 0.55),
-  knives.map((k) => k.userData.blade.material.metalness).join(', '),
+  allKnives.every((k) => (k.userData.blade.material.metalness || 0) <= 0.55),
+  allKnives.map((k) => k.userData.blade.material.metalness).join(', '),
 );
 weapon.setKnifeSkin('gold');
 check('скин ножа применяется в бою', weapon.knifeSkin === 'gold' && weapon.knifeModel.userData.skin === 'gold');
@@ -628,6 +696,39 @@ check('бинт подбирается и лечит', gotKinds.includes('bandag
 dropPickup('energy');
 check('энергетик подбирается', gotKinds.includes('energy'), gotKinds.join(','));
 pickups.clear();
+
+// --- неоновый нож: ожог цели и заражение соседей ---
+{
+  const target = enemies.spawnEnemy('executioner', new THREE.Vector3(4, 0, 4));
+  const neighbour = enemies.spawnEnemy('drone', new THREE.Vector3(4.6, 0, 4));
+  const faraway = enemies.spawnEnemy('drone', new THREE.Vector3(9, 0, 9));
+  target.ignite(CONFIG.weapon.knife.burnTime);
+  enemies.updateBurn(0.016);
+  enemies.updateBurn(1.02);
+  check(
+    'неон жжёт цель: 10 урона в секунду',
+    target.hp <= target.maxHp - 20 && target.hp > 0,
+    `hp ${target.hp}/${target.maxHp}`,
+  );
+  check(
+    'неон перекидывается на соседа в метре',
+    neighbour.burnTime > 0 && faraway.burnTime === 0,
+    `сосед ${neighbour.burnTime.toFixed(2)}, дальний ${faraway.burnTime.toFixed(2)}`,
+  );
+  check(
+    'горящий враг светится неоновым синим',
+    target.bodyMat.emissive.getHex() === 0x2f6bff,
+    `#${target.bodyMat.emissive.getHex().toString(16)}`,
+  );
+  // догорел — цвет вернулся
+  enemies.updateBurn(CONFIG.weapon.knife.burnTime + 0.2);
+  check(
+    'после ожога свечение снимается',
+    target.burnTime === 0 && target.bodyMat.emissive.getHex() === target.def.accent,
+    `#${target.bodyMat.emissive.getHex().toString(16)}`,
+  );
+  enemies.reset();
+}
 
 // новые враги в волнах и в бою
 const wave3 = enemies.buildWaveList(3);

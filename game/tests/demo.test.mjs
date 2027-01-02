@@ -232,12 +232,19 @@ check(
 const knifeViews = list
   .filter((item) => item.id.startsWith('knife:'))
   .map((item) => ({ item, view: buildSubject(item.id, { scene }) }));
+const butterflyViews = knifeViews.filter(({ view }) => view.rig.knife.userData.handles);
 check(
-  'четыре скина ножа-бабочки собираются',
-  knifeViews.length === 4 && knifeViews.every(({ view }) => view.rig.knife.userData.handles.length === 2),
+  'четыре ножа собираются, три из них — бабочки',
+  knifeViews.length === 4 && butterflyViews.length === 3 &&
+    butterflyViews.every(({ view }) => view.rig.knife.userData.handles.length === 2),
+  knifeViews.map(({ item, view }) => `${item.id.split(':')[1]}${view.rig.knife.userData.handles ? ':бабочка' : ':кухонный'}`).join(', '),
+);
+check(
+  'кухонный нож — простая модель без шарниров',
+  knifeViews.some(({ item, view }) => item.id === 'knife:steel' && !view.rig.knife.userData.handles),
 );
 state.mode = 'attack';
-const knife = knifeViews[0].view;
+const knife = butterflyViews[0].view;
 const handleA = knife.rig.knife.userData.handles[0];
 const restA = knife.rig.knife.userData.baseHandles[0].x;
 let handleMax = 0;

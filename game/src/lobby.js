@@ -3,7 +3,7 @@
 // настоящий 3D-предмет (тот же нож, что будет в руках), а не картинку.
 
 import * as THREE from 'three';
-import { buildButterflyKnife, knifeSkin } from './models/knife.js';
+import { buildKnife, knifeSkin } from './models/knife.js';
 
 // палитра лобби: тёплый вольфрам + холодная подсветка сзади
 const KEY_COLOR = 0xffb066;
@@ -120,7 +120,7 @@ export class Lobby {
       });
       this.knife = null;
     }
-    const knife = buildButterflyKnife(skin.key);
+    const knife = buildKnife(skin.key);
     knife.scale.setScalar(2.5);
     knife.rotation.set(-0.35, 0, 0.22);
     knife.position.set(0, 0, 0);

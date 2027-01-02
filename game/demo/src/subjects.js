@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { ENEMY_TYPES, EnemyManager } from '../../src/enemies.js';
 import { buildWorld } from '../../src/world.js';
 import { buildPickupModel } from '../../src/models/pickups.js';
-import { buildButterflyKnife, KNIFE_SKINS } from '../../src/models/knife.js';
+import { buildKnife, KNIFE_SKINS } from '../../src/models/knife.js';
 import { buildScythe, buildAxe } from '../../src/models/weapons.js';
 import { CONFIG } from '../../src/config.js';
 
@@ -245,18 +245,21 @@ function buildKnifeSubject(skinKey, ctx) {
   const skin = KNIFE_SKINS.find((s) => s.key === skinKey) || KNIFE_SKINS[0];
   const root = new THREE.Group();
   ctx.scene.add(root);
-  const knife = buildButterflyKnife(skinKey);
+  const knife = buildKnife(skinKey);
   root.add(knife);
 
   let flip = 1;
   const update = (dt, state) => {
     flip = Math.max(0, flip - dt * state.speed * (state.mode === 'attack' ? 1.5 : 0.7));
     if (flip <= 0) flip = state.mode === 'attack' ? 1 : flip;
-    const [handleA, handleB] = knife.userData.handles;
-    const [baseA, baseB] = knife.userData.baseHandles;
-    const swing = Math.sin(flip * Math.PI);
-    handleA.rotation.x = baseA.x + swing * 1.35;
-    handleB.rotation.x = baseB.x - swing * 1.35;
+    const handles = knife.userData.handles;
+    if (handles) {
+      const [handleA, handleB] = handles;
+      const [baseA, baseB] = knife.userData.baseHandles;
+      const swing = Math.sin(flip * Math.PI);
+      handleA.rotation.x = baseA.x + swing * 1.35;
+      handleB.rotation.x = baseB.x - swing * 1.35;
+    }
     knife.rotation.y += dt * 0.35 * state.speed;
     knife.rotation.z = Math.sin(state.time * 0.9) * 0.12;
     if (state.flash > 0) knife.scale.setScalar(1 + state.flash * 0.08);
@@ -267,6 +270,7 @@ function buildKnifeSubject(skinKey, ctx) {
     { k: 'Скин', v: skin.label },
     { k: 'Клинок', v: `#${skin.blade.toString(16).padStart(6, '0')}` },
     { k: 'Рукояти', v: `#${skin.handleA.toString(16).padStart(6, '0')} / #${skin.handleB.toString(16).padStart(6, '0')}` },
+    { k: 'Способность', v: skin.perkTitle },
     { k: 'Меши', v: String(countMeshes(root)) },
     { k: 'Треугольники', v: String(countTriangles(root)) },
   ];

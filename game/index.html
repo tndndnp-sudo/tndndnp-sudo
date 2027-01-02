@@ -220,21 +220,46 @@
             <section class="panel-showcase">
               <div class="showcase-tag">
                 <span class="kicker">В РУКАХ</span>
-                <b id="lobbyWeapon">НОЖ-БАБОЧКА</b>
+                <b id="lobbyWeapon">КУХОННЫЙ</b>
+                <span class="showcase-perk" id="lobbyPerk">Без бонусов</span>
               </div>
               <div class="showcase-picker">
                 <span class="kicker">СКИН</span>
                 <div class="swatches" id="knifeSkins">
-                  <button class="swatch" data-knife-skin="steel" style="--sw: #8f9bb3" aria-label="Сталь">
-                    <i></i><span>Сталь</span>
+                  <button
+                    class="swatch"
+                    data-knife-skin="steel"
+                    data-perk="Обычный кухонный нож без бонусов — только сталь."
+                    style="--sw: #9aa3ad"
+                    aria-label="Кухонный нож"
+                  >
+                    <i></i><span>Кухонный</span>
                   </button>
-                  <button class="swatch" data-knife-skin="gold" style="--sw: #ffcf5c" aria-label="Золотой">
+                  <button
+                    class="swatch"
+                    data-knife-skin="gold"
+                    data-perk="С золотым ножом в руке бег вдвое быстрее, а прыжки не теряют разгон — можно банихопить."
+                    style="--sw: #ffcf5c"
+                    aria-label="Золотой"
+                  >
                     <i></i><span>Золото</span>
                   </button>
-                  <button class="swatch" data-knife-skin="pinkgreen" style="--sw: #ff5fa2" aria-label="Розово-зелёный">
+                  <button
+                    class="swatch"
+                    data-knife-skin="pinkgreen"
+                    data-perk="Удар поджигает врага: 10 урона в секунду, и столько же получают все в метре вокруг него."
+                    style="--sw: #ff5fa2"
+                    aria-label="Неон"
+                  >
                     <i></i><span>Неон</span>
                   </button>
-                  <button class="swatch" data-knife-skin="blue" style="--sw: #4b8cff" aria-label="Синий">
+                  <button
+                    class="swatch"
+                    data-knife-skin="blue"
+                    data-perk="С синим ножом в руке бег на 20% быстрее; перезарядка автомата идёт в 1.5 раза быстрее, пока выбран этот нож."
+                    style="--sw: #4b8cff"
+                    aria-label="Синий"
+                  >
                     <i></i><span>Синий</span>
                   </button>
                 </div>
@@ -278,7 +303,9 @@
           </footer>
         </div>
 
-        <!-- общая панель настроек: открывается из подвала, при паузе переезжает туда -->
+      </div>
+
+      <!-- ============ ПАНЕЛЬ НАСТРОЕК (общая для лобби и паузы) ============ -->
         <div id="settingsDrawer" class="drawer is-hidden">
           <div class="drawer-backdrop" id="drawerBackdrop"></div>
           <div class="drawer-panel">
@@ -443,7 +470,6 @@
             </div>
           </div>
         </div>
-      </div>
 
       <!-- ============ ПАУЗА ============ -->
       <div id="pause" class="screen is-hidden">
@@ -455,6 +481,7 @@
           <h2>ПАУЗА</h2>
           <button class="btn primary" id="resumeBtn">ПРОДОЛЖИТЬ</button>
           <div class="settings-host" id="pauseSettingsHost"></div>
+          <button class="btn ghost" id="pauseSettingsBtn">НАСТРОЙКИ</button>
           <button class="btn ghost" id="restartBtn">НАЧАТЬ ЗАНОВО</button>
           <button class="btn ghost" id="menuBtn">ВЫЙТИ В ЛОББИ</button>
         </div>

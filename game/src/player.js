@@ -22,6 +22,9 @@ export class Player {
     this.health = P.maxHealth;
     this.armor = 0;
     this.speedBoost = 1;
+    // баннихоп (золотой нож): прыжок не тормозит, в воздухе можно разгоняться
+    this.bhop = false;
+    this.bhopBuffer = 0;
     this.alive = true;
     this.onGround = true;
     this.bobTime = 0;
@@ -65,20 +68,31 @@ export class Player {
     const targetX = (this.right.x * move.x + this.forward.x * move.y) * maxSpeed;
     const targetZ = (this.right.z * move.x + this.forward.z * move.y) * maxSpeed;
 
-    const accel = this.onGround ? P.accelGround : P.accelAir;
+    // с баннихопом воздушный разгон почти как на земле — иначе прыжки тормозят
+    const accel = this.onGround ? P.accelGround : this.bhop ? P.accelGround * 1.15 : P.accelAir;
     const rate = 1 - Math.exp(-accel * dt);
     this.vel.x += (targetX - this.vel.x) * rate;
     this.vel.z += (targetZ - this.vel.z) * rate;
 
-    if (this.onGround && move.length < 0.05) {
+    // на земле гасим разгон только при полной остановке; с баннихопом
+    // трение не съедает скорость — в этом весь смысл
+    if (this.onGround && move.length < 0.05 && !this.bhop) {
       const friction = 1 - Math.exp(-P.friction * dt);
       this.vel.x -= this.vel.x * friction;
       this.vel.z -= this.vel.z * friction;
     }
 
-    if (input.hasAction('jump') && this.onGround) {
+    // баннихоп: нажатие прыжка запоминается и срабатывает в момент касания земли
+    if (this.bhop) {
+      if (input.hasAction('jump')) this.bhopBuffer = 0.14;
+      else if (this.bhopBuffer > 0) this.bhopBuffer = Math.max(0, this.bhopBuffer - dt);
+    }
+
+    const wantsJump = input.hasAction('jump') || (this.bhop && this.bhopBuffer > 0);
+    if (wantsJump && this.onGround) {
       this.vel.y = P.jumpSpeed;
       this.onGround = false;
+      this.bhopBuffer = 0;
       if (audio) audio.jump();
     }
 
