@@ -1,2 +1,7 @@
 .cache/
 node_modules/
+
+# витрина «Грязь: Витрина» (собирается в CI, как и игра)
+game/demo/node_modules
+game/demo/android/
+game/demo/dist/

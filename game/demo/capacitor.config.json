@@ -1,0 +1,20 @@
+{
+  "appId": "ru.svyaz.gryazdemo",
+  "appName": "Грязь Витрина",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#07070c",
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 300,
+      "backgroundColor": "#07070c",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    }
+  }
+}

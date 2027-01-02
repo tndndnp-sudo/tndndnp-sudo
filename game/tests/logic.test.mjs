@@ -337,6 +337,34 @@ check('находится свежий релиз с APK', !!picked && picked.ve
 check('draft и релизы без APK пропускаются', pickUpdate(releasesFixture, '0.9.9') === null);
 check('размер релиза читается', formatSize(5150302) === '4.9 МБ', formatSize(5150302));
 
+// каналы обновлений: у игры теги vX.Y.Z, у витрины — demo-vX.Y.Z
+const mixedReleases = [
+  {
+    tag_name: 'v0.6.0',
+    draft: false,
+    assets: [{ name: 'gryaz-arena-abc.apk', browser_download_url: 'https://x/arena.apk', size: 5187568 }],
+  },
+  {
+    tag_name: 'demo-v0.2.0',
+    draft: false,
+    assets: [{ name: 'gryaz-demo-def.apk', browser_download_url: 'https://x/demo.apk', size: 5200000 }],
+  },
+];
+const arenaChannel = pickUpdate(mixedReleases, '0.5.0');
+const demoChannel = pickUpdate(mixedReleases, '0.1.0', { tagPrefix: 'demo-' });
+check(
+  'каналы обновлений разделены: игра и витрина',
+  !!arenaChannel && !!demoChannel && arenaChannel.version === '0.6.0' && demoChannel.version === '0.2.0',
+  `игра ${arenaChannel ? arenaChannel.version : '—'} / витрина ${demoChannel ? demoChannel.version : '—'}`,
+);
+check(
+  'витрина видит только свои релизы',
+  demoChannel.tag === 'demo-v0.2.0' && demoChannel.url === 'https://x/demo.apk',
+  demoChannel.tag,
+);
+check('игра не подхватывает релизы витрины', pickUpdate(mixedReleases, '0.6.0') === null);
+check('витрина с актуальной версией не обновляется', pickUpdate(mixedReleases, '0.2.0', { tagPrefix: 'demo-' }) === null);
+
 const fakeFetch = async () => ({ ok: true, status: 200, json: async () => releasesFixture });
 const updater = new Updater({ currentVersion: '0.3.0', fetchImpl: fakeFetch });
 const foundUpdate = await updater.check();

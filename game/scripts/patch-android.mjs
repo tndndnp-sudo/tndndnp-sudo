@@ -4,9 +4,13 @@
  *  - альбомная ориентация и аппаратное ускорение для WebGL;
  *  - свои иконки и сплэш-картинки;
  *  - имя приложения и версия из package.json;
- *  - нативный плагин GryazUpdater: скачивание и установка APK прямо из игры.
+ *  - нативный плагин GryazUpdater: скачивание и установка APK прямо из приложения.
  *
  * Запускается в CI после `npx cap add android`, поэтому android/ в репозитории не хранится.
+ *
+ * Первый аргумент — каталог web-проекта относительно game/:
+ *   node scripts/patch-android.mjs        # игра (game/)
+ *   node scripts/patch-android.mjs demo   # витрина (game/demo/)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
-const androidDir = path.join(root, 'android');
+const projectRoot = path.resolve(root, process.argv[2] || '.');
+const androidDir = path.join(projectRoot, 'android');
 const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
 const manifestPath = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml');
 const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
@@ -54,13 +59,16 @@ if (!/android:hardwareAccelerated/.test(manifest)) {
 }
 
 // ---------- 1.5 обновления из APK: разрешение + FileProvider ----------
-const capacitorConfigPath = path.join(root, 'capacitor.config.json');
+const capacitorConfigPath = path.join(projectRoot, 'capacitor.config.json');
 let appId = 'ru.svyaz.gryazarena';
+let appName = 'Грязь Арена';
 if (fs.existsSync(capacitorConfigPath)) {
   try {
-    appId = JSON.parse(fs.readFileSync(capacitorConfigPath, 'utf8')).appId || appId;
+    const capConfig = JSON.parse(fs.readFileSync(capacitorConfigPath, 'utf8'));
+    appId = capConfig.appId || appId;
+    appName = capConfig.appName || appName;
   } catch (err) {
-    log('не смог прочитать capacitor.config.json — беру appId по умолчанию');
+    log('не смог прочитать capacitor.config.json — беру значения по умолчанию');
   }
 }
 
@@ -210,7 +218,7 @@ if (fs.existsSync(stringsPath)) {
   let strings = fs.readFileSync(stringsPath, 'utf8');
   strings = strings.replace(
     /<string name="app_name">[\s\S]*?<\/string>/,
-    '<string name="app_name">Грязь Арена</string>',
+    `<string name="app_name">${appName}</string>`,
   );
   fs.writeFileSync(stringsPath, strings);
   log('app_name обновлён');
@@ -218,7 +226,7 @@ if (fs.existsSync(stringsPath)) {
 
 // ---------- 4. версия ----------
 if (fs.existsSync(appGradlePath)) {
-  const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || '0.1.0';
+  const version = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8')).version || '0.1.0';
   const versionCode = Number.parseInt(process.env.GITHUB_RUN_NUMBER || '1', 10) || 1;
   let gradle = fs.readFileSync(appGradlePath, 'utf8');
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);

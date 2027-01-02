@@ -1,0 +1,11 @@
+{
+  "name": "gryaz-demo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Грязь: Витрина — просмотр моделей, анимаций и карты",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  }
+}

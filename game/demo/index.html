@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#07070c" />
+    <title>Грязь: Витрина</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <header class="topbar">
+      <div class="brand">
+        <b>ГРЯЗЬ<span>:</span> ВИТРИНА</b>
+        <small>модели, анимации и карта</small>
+      </div>
+      <div class="top-right">
+        <span class="version" id="versionLabel">v0.1.0</span>
+        <button class="update-btn" id="updateBtn">
+          <span id="updateTitle">ОБНОВИТЬ</span>
+          <small id="updateNote">проверить обновления</small>
+        </button>
+      </div>
+    </header>
+
+    <aside class="catalog" id="catalog"></aside>
+
+    <section class="info-card" id="info"></section>
+
+    <footer class="controls">
+      <div class="seg" id="modes">
+        <button data-mode="idle" class="is-active">СТОЙКА</button>
+        <button data-mode="walk">ХОДЬБА</button>
+        <button data-mode="attack">АТАКА</button>
+      </div>
+      <label class="speed-row">
+        <span>Скорость</span>
+        <input id="speed" type="range" min="20" max="220" step="10" value="100" />
+        <b id="speedValue">1.0×</b>
+      </label>
+      <div class="toggles">
+        <button id="rotateBtn" class="is-active">ПОВОРОТ</button>
+        <button id="flashBtn">ВСПЫШКА</button>
+        <button id="collidersBtn" disabled>КОЛЛАЙДЕРЫ</button>
+      </div>
+    </footer>
+
+    <div class="hint">один палец — вращать камеру · два пальца — приблизить</div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

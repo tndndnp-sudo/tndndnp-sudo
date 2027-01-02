@@ -38,22 +38,30 @@ export function pickApkAsset(release) {
 
 /**
  * Самый свежий релиз новее текущей версии, у которого есть APK.
+ *
+ * В репозитории живут несколько приложений (игра и витрина), поэтому канал
+ * задаётся префиксом тега: у витрины теги вида `demo-v0.1.0`, у игры — `v0.6.0`.
+ *
  * @param {Array} releases ответ GitHub API
  * @param {string} currentVersion установленная версия
+ * @param {{tagPrefix?: string}} [options] канал обновлений
  */
-export function pickUpdate(releases, currentVersion) {
+export function pickUpdate(releases, currentVersion, options = {}) {
   if (!Array.isArray(releases)) return null;
+  const tagPrefix = options.tagPrefix || '';
   let best = null;
   for (const release of releases) {
     if (!release || release.draft) continue;
     const raw = String(release.tag_name || release.name || '').trim();
-    if (!/^v?\d+\.\d+\.\d+/.test(raw)) continue;
-    if (compareVersions(raw, currentVersion) <= 0) continue;
+    if (tagPrefix && !raw.toLowerCase().startsWith(tagPrefix.toLowerCase())) continue;
+    const version = tagPrefix ? raw.slice(tagPrefix.length) : raw;
+    if (!/^v?\d+\.\d+\.\d+/.test(version)) continue;
+    if (compareVersions(version, currentVersion) <= 0) continue;
     const asset = pickApkAsset(release);
     if (!asset) continue;
-    if (best && compareVersions(raw, best.version) <= 0) continue;
+    if (best && compareVersions(version, best.version) <= 0) continue;
     best = {
-      version: String(raw).replace(/^v/i, ''),
+      version: String(version).replace(/^v/i, ''),
       tag: raw,
       url: asset.browser_download_url,
       name: asset.name,
@@ -94,8 +102,9 @@ export function getNativeUpdater() {
  * оставался про игру.
  */
 export class Updater {
-  constructor({ currentVersion = '0.0.0', onChange = null, fetchImpl = null } = {}) {
+  constructor({ currentVersion = '0.0.0', onChange = null, fetchImpl = null, tagPrefix = '' } = {}) {
     this.currentVersion = String(currentVersion);
+    this.tagPrefix = String(tagPrefix);
     this.onChange = onChange;
     this.fetchImpl = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
     this.status = 'idle';
@@ -131,7 +140,7 @@ export class Updater {
         throw new Error(`GitHub ответил ${res ? res.status : '—'}`);
       }
       const data = await res.json();
-      const next = pickUpdate(data, this.currentVersion);
+      const next = pickUpdate(data, this.currentVersion, { tagPrefix: this.tagPrefix });
       if (!next) {
         this.set({
           busy: false,

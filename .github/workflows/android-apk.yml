@@ -10,6 +10,8 @@ on:
       - '**'
     paths:
       - 'game/**'
+      # витрина собирается отдельным workflow (demo-apk.yml)
+      - '!game/demo/**'
       - '.github/workflows/android-apk.yml'
     tags:
       - 'v*'

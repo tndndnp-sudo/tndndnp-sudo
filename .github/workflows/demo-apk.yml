@@ -1,0 +1,138 @@
+name: Demo APK
+
+# Собирает APK приложения «Грязь: Витрина» (папка game/demo/):
+# просмотр моделей, анимаций и карты. Отдельное приложение с своим appId,
+# собственной подписью (тот же ключ) и каналом обновлений demo-v*.
+#
+# Артефакт gryaz-demo-apk доступен на странице запуска,
+# а при пуше тега demo-vX.Y.Z APK прикрепляется к релизу.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'game/demo/**'
+      - 'game/src/**'
+      - 'game/scripts/patch-android.mjs'
+      - '.github/workflows/demo-apk.yml'
+    tags:
+      - 'demo-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: demo-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-demo-apk:
+    name: Build demo APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: game/package-lock.json
+
+      - name: JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Android SDK packages
+        run: |
+          set +e
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" 2>&1 | tail -5
+          "$SDKMANAGER" --list_installed 2>/dev/null | head -20
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Install dependencies
+        working-directory: game
+        run: npm ci
+
+      # витрина использует те же node_modules, что и игра (модели лежат в game/src)
+      - name: Link node_modules for the demo project
+        run: ln -sfn ../node_modules game/demo/node_modules
+
+      - name: Run tests
+        working-directory: game
+        run: npm test
+
+      - name: Build web bundle
+        working-directory: game/demo
+        run: ../node_modules/.bin/vite build
+
+      - name: Add Android platform
+        working-directory: game/demo
+        run: ../node_modules/.bin/cap add android
+
+      - name: Patch Android project (name, package, signature, updater)
+        working-directory: game
+        run: node scripts/patch-android.mjs demo
+
+      - name: Sync web assets
+        working-directory: game/demo
+        run: ../node_modules/.bin/cap sync android
+
+      - name: Gradle build
+        working-directory: game/demo/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          SRC=game/demo/android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$SRC" || { echo "APK не найден"; find game/demo/android/app/build/outputs -type f | head -20; exit 1; }
+          cp "$SRC" "out/gryaz-demo-${GITHUB_SHA::7}.apk"
+          ls -lh out
+
+      - name: Verify APK signature
+        run: |
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "apksigner не найден — пропускаю проверку"
+            exit 0
+          fi
+          # ключ тот же, что у игры: обновление встаёт поверх установленной витрины
+          "$APKSIGNER" verify --print-certs out/*.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gryaz-demo-apk
+          path: out/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to release (demo tags only)
+        if: startsWith(github.ref, 'refs/tags/demo-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
+          name: 'Грязь: Витрина ${{ github.ref_name }}'
+          # релиз витрины не должен перебивать «Latest» у игры
+          make_latest: false
+          body: |
+            APK приложения «Грязь: Витрина» — просмотр моделей, анимаций и карты
+            (отдельное приложение, не игра).
+            Обновления: кнопка «ОБНОВИТЬ» в самом приложении — новый APK качать не нужно.
+          fail_on_unmatched_files: true
