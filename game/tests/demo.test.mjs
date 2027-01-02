@@ -104,10 +104,10 @@ check(
   [...walkAmplitude.entries()].map(([id, value]) => `${id.split(':')[1]}:${value.toFixed(2)}`).join(', '),
 );
 
-// удар идёт в локте: плечо почти не двигается, локоть уводит руку назад и вперёд
+// удар идёт в локте: плечо опущено, предплечье поднимается и рубит сверху вниз
 state.mode = 'attack';
 const armed = enemyViews.filter(({ item }) => ['enemy:reaper', 'enemy:executioner', 'enemy:brute'].includes(item.id));
-const elbowRange = [];
+const strikeRows = [];
 for (const { view } of armed) {
   const elbow = view.rig.elbows[view.rig.elbows.length - 1];
   const shoulder = view.rig.arms[view.rig.arms.length - 1];
@@ -121,36 +121,18 @@ for (const { view } of armed) {
     max = Math.max(max, elbow.rotation.x);
     shoulderMax = Math.max(shoulderMax, Math.abs(shoulder.rotation.x));
   }
-  elbowRange.push({ swing: max - min, shoulder: shoulderMax });
+  strikeRows.push({ lifted: min, swing: max - min, shoulder: shoulderMax });
 }
 check(
-  'удар делается предплечьем, выше локтя рука не поднимается',
-  elbowRange.every((row) => row.swing > 1.2 && row.shoulder < 0.35),
-  elbowRange.map((row) => `локоть ${row.swing.toFixed(2)}, плечо ${row.shoulder.toFixed(2)}`).join(' | '),
+  'удар: поднимается предплечье, плечо остаётся опущенным',
+  strikeRows.every((row) => row.lifted < -1.2 && row.shoulder < 0.35),
+  strikeRows.map((row) => `подъём ${row.lifted.toFixed(2)}, плечо ${row.shoulder.toFixed(2)}`).join(' | '),
 );
-
-// пинок: нога выносится вперёд и разгибается в колене
-state.mode = 'kick';
-const kickRange = [];
-for (const { view } of enemyViews.filter(({ view }) => view.rig.legs.length)) {
-  const hip = view.rig.legs[view.rig.legs.length - 1];
-  const knee = view.rig.knees[view.rig.knees.length - 1];
-  let hipMin = 0;
-  let kneeMax = 0;
-  for (let i = 0; i < 60; i++) {
-    state.time += 1 / 60;
-    view.update(1 / 60, state);
-    hipMin = Math.min(hipMin, hip.rotation.x);
-    kneeMax = Math.max(kneeMax, knee.rotation.x);
-  }
-  kickRange.push({ hip: hipMin, knee: kneeMax });
-}
 check(
-  'пинок выносит ногу и разгибает колено',
-  kickRange.length >= 2 && kickRange.every((row) => row.hip < -0.9 && row.knee > 0.5),
-  kickRange.map((row) => `бедро ${row.hip.toFixed(2)}, колено ${row.knee.toFixed(2)}`).join(' | '),
+  'удар не выглядит пинком: рубит сверху вниз',
+  strikeRows.every((row) => row.swing > 1.9),
+  strikeRows.map((row) => `амплитуда ${row.swing.toFixed(2)}`).join(' | '),
 );
-
 state.mode = 'walk';
 const kneeAmplitude = [];
 for (const { view } of enemyViews.filter(({ view }) => view.rig.knees.length)) {

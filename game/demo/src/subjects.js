@@ -62,20 +62,13 @@ export function countTriangles(root) {
 }
 
 /**
- * Кривая удара: предплечье отводится назад и резко выносится вперёд.
- * Плечо при этом не поднимается — рука висит вниз.
+ * Кривая удара: плечо опущено, поднимается только предплечье —
+ * рука с оружием уходит вверх, затем рубит вниз.
  */
 function strikeAngle(t) {
-  if (t < 0.45) return 0.12 + 1.15 * (t / 0.45);
-  if (t < 0.62) return 1.27 - 2.65 * ((t - 0.45) / 0.17);
-  return -1.38 * (1 - (t - 0.62) / 0.38);
-}
-
-/** Кривая пинка: нога сгибается и выносится вперёд, затем возвращается. */
-function kickCurve(t) {
-  if (t < 0.2) return 0.4 * (t / 0.2);
-  if (t < 0.55) return 0.4 + 0.6 * ((t - 0.2) / 0.35);
-  return 1 - (t - 0.55) / 0.45;
+  if (t < 0.42) return 0.12 - 2.05 * (t / 0.42);
+  if (t < 0.58) return -1.93 + 1.85 * ((t - 0.42) / 0.16);
+  return -0.08 + 0.2 * ((t - 0.58) / 0.42);
 }
 
 // ------------------------------------------------------------------ персонажи
@@ -97,13 +90,11 @@ function buildEnemySubject(type, ctx) {
   const weaponElbow = enemy.elbows.length ? enemy.elbows[enemy.elbows.length - 1] : null;
   const soldier = !!weaponArm && type !== 'drone' && type !== 'shooter';
   let attackClock = 0;
-  let kickClock = 0;
 
   const update = (dt, state) => {
     const rate = state.speed;
     const walking = state.mode === 'walk';
     const striking = state.mode === 'attack' && soldier;
-    const kicking = state.mode === 'kick' && enemy.legs.length > 0;
     enemy.walkPhase += dt * (walking ? 8.6 : 1.6) * rate;
 
     // ходьба: бедро качает, колено сгибает голень, ступня остаётся ровной
@@ -141,24 +132,6 @@ function buildEnemySubject(type, ctx) {
       if (enemy.elbows.length > 1) enemy.elbows[0].rotation.x = 0.35;
     } else {
       attackClock = 0;
-    }
-
-    // пинок: бедро выносит ногу вперёд, колено разгибается в ударе
-    if (kicking) {
-      kickClock = (kickClock + dt * 1.05 * rate) % 1;
-      const legIndex = enemy.legs.length - 1;
-      const hip = enemy.legs[legIndex];
-      const knee = enemy.knees[legIndex];
-      const ankle = enemy.ankles[legIndex];
-      const k = Math.max(0, Math.min(1, kickCurve(kickClock)));
-      hip.rotation.x = -0.18 - 1.15 * k;
-      if (knee) knee.rotation.x = 1.1 * (1 - k) + 0.05;
-      if (ankle) ankle.rotation.x = -0.25 * k;
-      if (enemy.arms.length) {
-        enemy.arms[enemy.arms.length - 1].rotation.x = 0.25 * k;
-      }
-    } else {
-      kickClock = 0;
     }
 
     for (const spinner of enemy.spinners) spinner.rotation.z += dt * rate * 7;
