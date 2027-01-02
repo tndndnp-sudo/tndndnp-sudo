@@ -2,8 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from './config.js';
 import { circleBlocked } from './physics.js';
-import { CONTENT } from './content/index.js';
-import { drawFloorTexture } from './content/texgen.js';
 
 export const NEON = {
   cyan: 0x35f0ff,
@@ -51,14 +49,61 @@ function pushPiece(bucket, geo, color, matrix) {
   bucket.push(geo);
 }
 
-function makeFloorTexture(def) {
+function makeGridTexture() {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  // та же функция, что и в редакторе — превью совпадает с ареной
-  drawFloorTexture(ctx, def, size);
+
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, '#12141f');
+  grad.addColorStop(0.5, '#0d1018');
+  grad.addColorStop(1, '#111322');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(90, 130, 190, 0.14)';
+  ctx.lineWidth = 1;
+  const cell = size / 8;
+  for (let i = 0; i <= 8; i++) {
+    const p = Math.round(i * cell) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(53, 240, 255, 0.30)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i <= 2; i++) {
+    const p = Math.round((i * size) / 2) + 0.5;
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(255, 47, 125, 0.5)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= 2; x++) {
+    for (let y = 0; y <= 2; y++) {
+      ctx.beginPath();
+      ctx.arc((x * size) / 2, (y * size) / 2, 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  for (let i = 0; i < 1400; i++) {
+    const a = Math.random() * 0.06;
+    ctx.fillStyle = `rgba(${Math.random() > 0.5 ? '150,180,220' : '20,30,50'},${a})`;
+    const r = Math.random() * 2.4;
+    ctx.fillRect(Math.random() * size, Math.random() * size, r, r);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
@@ -110,21 +155,12 @@ const PILLAR_COLOR = 0x262d42;
 const TOWER_COLOR = 0x0b0e18;
 
 export function buildWorld(scene, options = {}) {
-  const content = options.content || CONTENT;
-  const map = content.map;
   const shadows = options.shadows !== false;
   // дешёвые материалы (Lambert вместо PBR) и меньше источников света на слабых устройствах
   const cheap = options.cheap === true;
   const pointLights = options.pointLights !== false;
-  const half = map.half || CONFIG.arena.half;
-  const wallHeight = map.wallHeight || CONFIG.arena.wallHeight;
-
-  // небо и туман тоже из пакета: редактор умеет менять палитру арены
-  const wallColor = new THREE.Color(map.palette.wall).getHex();
-  const neonColor = new THREE.Color(map.palette.neon).getHex();
-  const skyColor = new THREE.Color(map.palette.sky);
-  scene.background = skyColor;
-  scene.fog = new THREE.FogExp2(skyColor.clone().offsetHSL(0, 0, 0.02).getHex(), map.fog > 0 ? map.fog : 0.001);
+  const half = CONFIG.arena.half;
+  const wallHeight = CONFIG.arena.wallHeight;
 
   const root = new THREE.Group();
   root.name = 'world';
@@ -142,14 +178,14 @@ export function buildWorld(scene, options = {}) {
   };
 
   // ---------- пол ----------
-  const gridTex = makeFloorTexture(content.textures.floor);
+  const gridTex = makeGridTexture();
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(half * 2 + 4, half * 2 + 4),
     cheap
       ? new THREE.MeshLambertMaterial({ map: gridTex, color: 0xeaf0ff })
       : new THREE.MeshStandardMaterial({
       map: gridTex,
-      color: 0xeaf0ff, // тонировка поверх текстуры
+      color: 0xeaf0ff,
       roughness: 0.72,
       metalness: 0.22,
     }),
@@ -162,16 +198,16 @@ export function buildWorld(scene, options = {}) {
   // ---------- стены ----------
   const wallDefs = [
     { x: 0, z: half + 0.6, w: half * 2 + 2.4, d: 1.2, trim: NEON.cyan },
-    { x: 0, z: -half - 0.6, w: half * 2 + 2.4, d: 1.2, trim: neonColor },
+    { x: 0, z: -half - 0.6, w: half * 2 + 2.4, d: 1.2, trim: NEON.pink },
     { x: half + 0.6, z: 0, w: 1.2, d: half * 2 + 2.4, trim: NEON.cyan },
-    { x: -half - 0.6, z: 0, w: 1.2, d: half * 2 + 2.4, trim: neonColor },
+    { x: -half - 0.6, z: 0, w: 1.2, d: half * 2 + 2.4, trim: NEON.pink },
   ];
 
   for (const def of wallDefs) {
     pushPiece(
       structure,
       new THREE.BoxGeometry(def.w, wallHeight, def.d),
-      wallColor,
+      WALL_COLOR,
       makeMatrix(def.x, wallHeight / 2, def.z),
     );
     addCollider(def.x, def.z, def.w, def.d);
@@ -190,7 +226,7 @@ export function buildWorld(scene, options = {}) {
       pushPiece(
         structure,
         new THREE.BoxGeometry(horizontal ? 0.4 : 0.5, wallHeight * 0.92, horizontal ? 0.5 : 0.4),
-        wallColor,
+        WALL_COLOR,
         makeMatrix(def.x + (horizontal ? t : 0), wallHeight * 0.46, def.z + (horizontal ? 0 : t)),
       );
     }
@@ -226,49 +262,12 @@ export function buildWorld(scene, options = {}) {
     }
   };
 
-  const customObjects = Array.isArray(map.objects) ? map.objects : [];
+  for (const c of CRATES) addBoxObstacle(c, c.color);
+  for (const c of CORNERS) addBoxObstacle(c, NEON.violet);
+  for (const b of BARRIERS) addBoxObstacle(b, NEON.cyan);
 
-  if (customObjects.length) {
-    // арена, собранная в редакторе: объекты полностью заменяют стандартный декор
-    for (const obj of customObjects) {
-      const [x, y, z] = obj.pos;
-      const [w, h, d] = obj.size;
-      const color = new THREE.Color(obj.color).getHex();
-      const rotY = ((obj.rotY || 0) * Math.PI) / 180;
-
-      if (obj.type === 'pillar') {
-        pushPiece(
-          structure,
-          new THREE.CylinderGeometry(w / 2, (w / 2) * 1.12, h, 12),
-          color,
-          makeMatrix(x, y, z),
-        );
-        pushPiece(neon, new THREE.TorusGeometry((w / 2) * 1.04, 0.055, 6, 20), NEON.cyan, makeMatrix(x, y + h * 0.22, z, Math.PI / 2));
-        pushPiece(neon, new THREE.CylinderGeometry((w / 2) * 1.3, (w / 2) * 1.4, 0.18, 12), NEON.cyan, makeMatrix(x, 0.09, z));
-      } else {
-        pushPiece(structure, new THREE.BoxGeometry(w, h, d), color, makeMatrix(x, y, z, 0, rotY));
-        if (obj.neon) {
-          pushPiece(neon, new THREE.BoxGeometry(w * 1.02, 0.09, d * 1.02), NEON.cyan, makeMatrix(x, y + h / 2, z, 0, rotY));
-        }
-      }
-
-      if (obj.collide) {
-        // коллайдеры — честные AABB: при повороте берём описанный прямоугольник
-        const cos = Math.abs(Math.cos(rotY));
-        const sin = Math.abs(Math.sin(rotY));
-        const cw = w * cos + d * sin;
-        const cd = w * sin + d * cos;
-        addCollider(x, z, obj.type === 'pillar' ? Math.max(cw, cd) : cw, obj.type === 'pillar' ? Math.max(cw, cd) : cd);
-      }
-    }
-  } else {
-    for (const c of CRATES) addBoxObstacle(c, c.color);
-    for (const c of CORNERS) addBoxObstacle(c, NEON.violet);
-    for (const b of BARRIERS) addBoxObstacle(b, NEON.cyan);
-  }
-
-  // ---------- колонны (только для стандартной арены) ----------
-  for (const [px, pz] of customObjects.length ? [] : PILLARS) {
+  // ---------- колонны ----------
+  for (const [px, pz] of PILLARS) {
     const radius = 1.0;
     const height = 6.6;
     pushPiece(
@@ -455,9 +454,8 @@ export function buildWorld(scene, options = {}) {
 
   // ---------- точки спавна врагов ----------
   const spawnCandidates = [];
-  const spawnCfg = map.spawn || { startRadius: 9, ringStep: 4.5, rings: 3 };
-  for (let ring = 0; ring < spawnCfg.rings; ring++) {
-    const radius = spawnCfg.startRadius + ring * spawnCfg.ringStep;
+  for (let ring = 0; ring < 3; ring++) {
+    const radius = 9 + ring * 4.5;
     const steps = 12 + ring * 4;
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2 + ring * 0.22;

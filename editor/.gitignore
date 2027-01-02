@@ -1,6 +1,0 @@
-node_modules/
-/dist/
-/android/
-/tests/.tmp/
-*.log
-.DS_Store
