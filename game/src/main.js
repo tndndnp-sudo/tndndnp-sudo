@@ -153,6 +153,8 @@ class Game {
     this.ui.setLobbyInput(this.input ? this.input.isTouch : true);
     this.ui.setShop(this.wallet, this.inventory);
     this.ui.setLobbyWallet(this.wallet);
+    this.ui.setLobbyGear(this.inventory);
+    this.ui.setLobbySpecs();
     this.ui.setEnergyThreshold(CONFIG.energy.boostThreshold);
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.ui.setFpsVisible(!!settings.showFps);
@@ -295,6 +297,7 @@ class Game {
     on('menuBtn', () => this.toMenu());
     on('overMenuBtn', () => this.toMenu());
     on('hudPause', () => this.togglePause());
+    on('lobbyShopBtn', () => this.ui.openDrawer('shop'));
     on('evacGoBtn', () => this.extract());
     on('evacSkipBtn', () => this.skipEvac());
 

@@ -29,6 +29,22 @@ export class UI {
     this.evacPrompt = $('evacPrompt');
     this.evacSub = $('evacSub');
     this.lobbyWallet = $('lobbyWallet');
+    this.lobbyWallet2 = $('lobbyWallet2');
+    this.lobbyCharName = $('lobbyCharName');
+    this.lobbyCharClass = $('lobbyCharClass');
+    this.gearMed = $('gearMed');
+    this.gearEnergy = $('gearEnergy');
+    this.lobbyShopBtn = $('lobbyShopBtn');
+    this.lobbySpecIds = {
+      hp: $('statHp'),
+      walk: $('statWalk'),
+      sprint: $('statSprint'),
+      jump: $('statJump'),
+      rifle: $('statRifle'),
+      knife: $('statKnife'),
+      energy: $('statEnergy'),
+      evac: $('statEvac'),
+    };
     this.ammoValue = $('ammoValue');
     this.ammoBar = $('ammoBar');
     this.ammoBlock = $('ammoBlock');
@@ -860,6 +876,8 @@ export class UI {
     const drinks = Math.max(0, inventory.energy || 0);
     if (this.medStock) this.medStock.textContent = `×${medkits}`;
     if (this.energyStock) this.energyStock.textContent = `×${drinks}`;
+    this.setLobbyGear(inventory);
+    if (this.lobbyWallet2) this.lobbyWallet2.textContent = `${money} ${currency}`;
     for (const btn of this.shopButtons) {
       const item = CONFIG.shop[btn.dataset.shopBuy];
       btn.disabled = !!item && money < item.price;
@@ -867,7 +885,36 @@ export class UI {
   }
 
   setLobbyWallet(wallet) {
-    if (this.lobbyWallet) this.lobbyWallet.textContent = `${Math.max(0, Math.floor(wallet || 0))} ʍ`;
+    const text = `${Math.max(0, Math.floor(wallet || 0))} ʍ`;
+    if (this.lobbyWallet) this.lobbyWallet.textContent = text;
+    if (this.lobbyWallet2) this.lobbyWallet2.textContent = text;
+  }
+
+  /** Снаряжение в лобби: сколько аптечек и энергетиков куплено. */
+  setLobbyGear(inventory = {}) {
+    if (this.gearMed) this.gearMed.textContent = `×${Math.max(0, inventory.medkit || 0)}`;
+    if (this.gearEnergy) this.gearEnergy.textContent = `×${Math.max(0, inventory.energy || 0)}`;
+  }
+
+  /** Характеристики бойца и мира — всё из CONFIG, без магии в разметке. */
+  setLobbySpecs() {
+    const ids = this.lobbySpecIds;
+    if (!ids) return;
+    const set = (el, text) => {
+      if (el) el.textContent = text;
+    };
+    const speed = (value) => `${value.toFixed(1)} м/с`;
+    set(ids.hp, String(CONFIG.player.maxHealth));
+    set(ids.walk, speed(CONFIG.player.walkSpeed));
+    set(ids.sprint, speed(CONFIG.player.sprintSpeed));
+    set(ids.jump, speed(CONFIG.player.jumpSpeed));
+    set(ids.rifle, `${CONFIG.weapon.damage} · ${CONFIG.weapon.magSize} · ${CONFIG.weapon.reloadTime} с`);
+    set(ids.knife, String(CONFIG.weapon.knife.damage));
+    set(
+      ids.energy,
+      `${CONFIG.energy.max} · ${Math.round(CONFIG.energy.boostThreshold * 100)}% → ×${CONFIG.energy.boost}`,
+    );
+    set(ids.evac, `каждая ${CONFIG.economy.evacEveryWaves}-я`);
   }
 
   /** Плашка выхода эвакуации в бою. */

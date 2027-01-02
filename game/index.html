@@ -204,25 +204,35 @@
             </div>
             <div class="head-right">
               <span class="chip" id="lobbyMode">ВОЛНЫ · БЕСКОНЕЧНО</span>
+              <div class="wallet-chip">
+                <span class="wallet-label">МЕТРОВАЛЮТА</span>
+                <b class="mono" id="lobbyWallet">0 ʍ</b>
+              </div>
+              <div class="wallet-chip soft">
+                <span class="wallet-label">РЕКОРД</span>
+                <b class="mono" id="bestValue">0</b>
+              </div>
               <span class="chip mono" id="lobbyVersion">v0.0.0</span>
             </div>
           </header>
 
           <div class="lobby-body">
-            <!-- левая колонка: что уже сделано -->
+            <!-- левая колонка: профиль и запуск -->
             <section class="panel panel-profile">
               <div class="panel-head">
                 <span class="kicker">ПРОФИЛЬ</span>
                 <span class="panel-num mono" id="lobbyRuns">0 ВЫХОДОВ</span>
               </div>
-              <div class="stat-big">
-                <span class="stat-label">РЕКОРД</span>
-                <span class="stat-value mono"><b id="bestValue">0</b></span>
+
+              <div class="char-plate">
+                <b id="lobbyCharName">АРЕНЕЦ</b>
+                <span class="char-class" id="lobbyCharClass">НОЖ · БЛИЖНИЙ БОЙ</span>
               </div>
+
               <div class="stat-rows">
                 <div class="stat-row money-row">
                   <span>Метровалюта</span>
-                  <b class="mono" id="lobbyWallet">0</b>
+                  <b class="mono" id="lobbyWallet2">0 ʍ</b>
                 </div>
                 <div class="stat-row">
                   <span>Лучшая волна</span>
@@ -237,14 +247,32 @@
                   <b class="mono" id="lobbyLastRun">—</b>
                 </div>
               </div>
+
               <p class="panel-note">
                 С мобов падает метровалюта, каждую волну её больше. На 10, 20, 30… волне
                 открывается выход эвакуации: только с ним деньги и инвентарь остаются при тебе.
-                Убьют — на руках останется 5%.
               </p>
+
+              <div class="launch-block">
+                <button class="btn primary big" id="playBtn">В БОЙ</button>
+                <div class="launch-rows">
+                  <div class="stat-row">
+                    <span>Управление</span>
+                    <b id="lobbyInput">КАСАНИЕ</b>
+                  </div>
+                  <div class="stat-row">
+                    <span>Гироскоп</span>
+                    <b id="lobbyGyro">ВЫКЛ</b>
+                  </div>
+                  <div class="stat-row">
+                    <span>Чувствительность</span>
+                    <b class="mono" id="lobbySens">1.00</b>
+                  </div>
+                </div>
+              </div>
             </section>
 
-            <!-- центр: 3D-нож на подиуме, панель без заливки -->
+            <!-- центр: боец на подиуме -->
             <section class="panel-showcase">
               <div class="showcase-tag">
                 <span class="kicker">В РУКАХ</span>
@@ -252,7 +280,7 @@
                 <span class="showcase-perk" id="lobbyPerk">Без бонусов</span>
               </div>
               <div class="showcase-picker">
-                <span class="kicker">СКИН</span>
+                <span class="kicker">НОЖ</span>
                 <div class="swatches" id="knifeSkins">
                   <button
                     class="swatch"
@@ -266,7 +294,7 @@
                   <button
                     class="swatch"
                     data-knife-skin="gold"
-                    data-perk="С золотым ножом в руке бег вдвое быстрее, а прыжки не теряют разгон — можно банихопить."
+                    data-perk="С золотым ножом в руке стрейф в прыжке понемногу разгоняет, а зажатый прыжок держит серию. На земле скорость обычная."
                     style="--sw: #ffcf5c"
                     aria-label="Золотой"
                   >
@@ -275,7 +303,7 @@
                   <button
                     class="swatch"
                     data-knife-skin="pinkgreen"
-                    data-perk="Удар поджигает врага: 10 урона в секунду, и столько же получают все в метре вокруг него."
+                    data-perk="Через секунду после удара враг получает 10 урона, потом ещё раз в секунду — и так же достаётся всем в метре вокруг."
                     style="--sw: #ff5fa2"
                     aria-label="Неон"
                   >
@@ -291,31 +319,39 @@
                     <i></i><span>Синий</span>
                   </button>
                 </div>
+                <button class="btn ghost tiny" id="knifeSkinBtn">СЛЕДУЮЩИЙ СКИН · K</button>
               </div>
             </section>
 
-            <!-- правая колонка: запуск -->
-            <section class="panel panel-launch">
+            <!-- правая колонка: характеристики бойца и снаряжение -->
+            <section class="panel panel-stats">
               <div class="panel-head">
-                <span class="kicker">ГОТОВНОСТЬ</span>
+                <span class="kicker">ХАРАКТЕРИСТИКИ</span>
                 <span class="panel-num mono" id="lobbyQuality">АВТО</span>
               </div>
-              <button class="btn primary big" id="playBtn">В БОЙ</button>
-              <div class="launch-rows">
-                <div class="stat-row">
-                  <span>Управление</span>
-                  <b id="lobbyInput">КАСАНИЕ</b>
-                </div>
-                <div class="stat-row">
-                  <span>Гироскоп</span>
-                  <b id="lobbyGyro">ВЫКЛ</b>
-                </div>
-                <div class="stat-row">
-                  <span>Чувствительность</span>
-                  <b class="mono" id="lobbySens">1.00</b>
-                </div>
+
+              <div class="stat-rows dense">
+                <div class="stat-row"><span>Здоровье</span><b class="mono" id="statHp">100</b></div>
+                <div class="stat-row"><span>Бег</span><b class="mono" id="statWalk">6.6 м/с</b></div>
+                <div class="stat-row"><span>Рывок</span><b class="mono" id="statSprint">9.5 м/с</b></div>
+                <div class="stat-row"><span>Прыжок</span><b class="mono" id="statJump">6.9 м/с</b></div>
+                <div class="stat-row"><span>Автомат</span><b class="mono" id="statRifle">26 · 30 · 1.5 с</b></div>
+                <div class="stat-row"><span>Нож</span><b class="mono" id="statKnife">62</b></div>
+                <div class="stat-row"><span>Энергия</span><b class="mono" id="statEnergy">200 · 75%</b></div>
+                <div class="stat-row"><span>Эвакуация</span><b class="mono" id="statEvac">каждая 10-я</b></div>
               </div>
-              <button class="btn ghost" id="knifeSkinBtn">СЛЕДУЮЩИЙ СКИН · K</button>
+
+              <div class="gear-block">
+                <div class="panel-head">
+                  <span class="kicker">СНАРЯЖЕНИЕ</span>
+                  <span class="panel-num mono">ИЗ ЛОББИ</span>
+                </div>
+                <div class="stat-rows dense">
+                  <div class="stat-row"><span>Аптечки</span><b class="mono" id="gearMed">×0</b></div>
+                  <div class="stat-row"><span>Энергетики</span><b class="mono" id="gearEnergy">×0</b></div>
+                </div>
+                <button class="btn ghost" id="lobbyShopBtn">ПЕРЕЙТИ В МАГАЗИН</button>
+              </div>
             </section>
           </div>
 

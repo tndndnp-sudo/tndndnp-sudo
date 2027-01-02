@@ -1364,9 +1364,107 @@ input[type="range"]::-moz-range-thumb {
 .lobby-body {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-columns: minmax(210px, 0.92fr) minmax(0, 1.2fr) minmax(230px, 0.96fr);
   gap: 10px;
   min-height: 0;
+}
+
+/* --- кошелёк и рекорд в шапке --- */
+.wallet-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 10px;
+  border: var(--hair) solid var(--brass);
+  background: rgba(230, 161, 60, 0.1);
+}
+
+.wallet-chip.soft {
+  border-color: var(--line);
+  background: rgba(22, 20, 15, 0.8);
+}
+
+.wallet-label {
+  font-size: 0.58em;
+  letter-spacing: 0.18em;
+  color: var(--text-mute);
+}
+
+.wallet-chip b {
+  font-size: 1.02em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.wallet-chip.soft b {
+  color: var(--text-dim);
+}
+
+/* --- карточка бойца в профиле --- */
+.char-plate {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-bottom: 8px;
+  padding: 6px 0 8px;
+  border-bottom: var(--hair) solid var(--line);
+}
+
+.char-plate b {
+  font-size: clamp(15px, 2.4vmin, 22px);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.char-class {
+  font-size: 0.66em;
+  letter-spacing: 0.16em;
+  color: var(--brass);
+}
+
+.panel-profile {
+  overflow-y: auto;
+}
+
+.launch-block {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* --- правая колонка: характеристики и снаряжение --- */
+.panel-stats {
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.stat-rows.dense .stat-row {
+  padding: 4px 0;
+  font-size: 0.78em;
+}
+
+.stat-rows.dense .stat-row b {
+  font-size: 1em;
+}
+
+.gear-block {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: var(--hair) solid var(--line);
+}
+
+.gear-block .panel-head {
+  margin: 0;
+}
+
+.gear-block .btn {
+  margin-top: 2px;
 }
 
 .panel,
@@ -1380,7 +1478,7 @@ input[type="range"]::-moz-range-thumb {
   background: rgba(15, 14, 12, 0.93);
 }
 
-/* центральная колонка прозрачная: сквозь неё видно 3D-нож */
+/* центральная колонка прозрачная: сквозь неё видно 3D-бойца */
 .panel-showcase {
   position: relative;
   justify-content: space-between;
@@ -1881,6 +1979,12 @@ kbd {
 
   .panel-showcase {
     order: -1;
+    min-height: 34vh;
+  }
+
+  /* на вертикальном экране панели полупрозрачные: сквозь них видно бойца */
+  .panel {
+    background: rgba(15, 14, 12, 0.74);
   }
 
   .panel {

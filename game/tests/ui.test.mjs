@@ -768,6 +768,56 @@ check(
 );
 game.player.alive = true;
 
+// ---------- лобби как в референсе: боец, характеристики, магазин ----------
+game.toMenu();
+step(2);
+check(
+  'в лобби бренд игры',
+  window.document.querySelector('.brand-title').textContent.trim() === 'ГРЯЗЬ',
+  window.document.querySelector('.brand-title').textContent.trim(),
+);
+check('в лобби есть имя бойца', text('lobbyCharName') === 'АРЕНЕЦ', text('lobbyCharName'));
+check(
+  'характеристики бойца заполнены из конфига',
+  text('statHp') === '100' && text('statWalk').includes('6.6') && text('statSprint').includes('9.5'),
+  `hp ${text('statHp')}, бег ${text('statWalk')}, рывок ${text('statSprint')}`,
+);
+check(
+  'оружие и нож показаны цифрами',
+  text('statRifle').includes('26') && text('statRifle').includes('30') && text('statKnife') === '62',
+  `${text('statRifle')} / нож ${text('statKnife')}`,
+);
+check(
+  'шкала энергетиков и эвакуация в характеристиках',
+  text('statEnergy').includes('200') && text('statEnergy').includes('75') && text('statEvac').includes('10'),
+  `${text('statEnergy')} / ${text('statEvac')}`,
+);
+
+window.localStorage.setItem('gryaz-arena-inventory-v1', '{"medkit":2,"energy":3}');
+game.inventory = { medkit: 2, energy: 3 };
+game.ui.setShop(game.wallet, game.inventory);
+check(
+  'снаряжение в лобби показывает купленное',
+  text('gearMed') === '×2' && text('gearEnergy') === '×3',
+  `${text('gearMed')} / ${text('gearEnergy')}`,
+);
+check('кошелёк виден в шапке лобби', text('lobbyWallet').includes('ʍ'), text('lobbyWallet'));
+
+$('lobbyShopBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check(
+  'кнопка «в магазин» открывает раздел магазина',
+  !$('settingsDrawer').classList.contains('is-hidden') &&
+    !window.document.querySelector('[data-tab="shop"]').hidden,
+  $('drawerTitle').textContent,
+);
+$('drawerClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+// дальше тесты боя: возвращаемся в игру
+game.startRun();
+step(2);
+
+// ---------- нож и скины ----------
 const knifeSwatches = window.document.querySelectorAll('[data-knife-skin]');
 check('в настройках четыре скина ножа', knifeSwatches.length === 4, String(knifeSwatches.length));
 knifeSwatches[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));

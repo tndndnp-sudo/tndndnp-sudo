@@ -1,9 +1,10 @@
-// Лобби: отдельная маленькая сцена с ножом на подиуме.
-// Пока игрок в меню, рендерим её вместо арены — так лобби показывает
-// настоящий 3D-предмет (тот же нож, что будет в руках), а не картинку.
+// Лобби: отдельная маленькая сцена с бойцом на подиуме.
+// Пока игрок в меню, рендерим её вместо арены — так лобби показывает живую
+// 3D-фигуру с ножом выбранного скина в руке, а не картинку.
 
 import * as THREE from 'three';
 import { buildKnife, knifeSkin } from './models/knife.js';
+import { buildOperatorModel } from './models/player.js';
 
 // палитра лобби: тёплый вольфрам + холодная подсветка сзади
 const KEY_COLOR = 0xffb066;
@@ -16,15 +17,15 @@ export class Lobby {
     this.scene.fog = new THREE.Fog(0x0a0908, 4.4, 11);
 
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.05, 24);
-    this.camera.position.set(0.15, 0.62, 3.5);
-    this.camera.lookAt(0, 0, 0);
+    this.camera.position.set(0.5, 0.8, 3.9);
+    this.camera.lookAt(0, 0.28, 0);
 
     // --- свет: один тёплый ключевой, один холодный контровой, общая заливка
-    this.scene.add(new THREE.HemisphereLight(0x8a94a8, 0x120e0a, 0.55));
+    this.scene.add(new THREE.HemisphereLight(0x9aa4b6, 0x16110c, 0.85));
 
-    const key = new THREE.SpotLight(KEY_COLOR, 26, 9, 0.72, 0.5, 1.6);
-    key.position.set(1.6, 2.9, 2.4);
-    key.target.position.set(0, -0.1, 0);
+    const key = new THREE.SpotLight(KEY_COLOR, 42, 10, 0.78, 0.45, 1.4);
+    key.position.set(1.7, 3.1, 2.6);
+    key.target.position.set(0, 0.35, 0);
     this.scene.add(key);
     this.scene.add(key.target);
     this.key = key;
@@ -97,15 +98,28 @@ export class Lobby {
     );
     this.scene.add(this.dust);
 
-    // --- сам предмет
+    // --- сам боец: стоит на подиуме, нож в правой руке
     this.holder = new THREE.Group();
     this.scene.add(this.holder);
+
+    this.operator = buildOperatorModel();
+    this.operator.group.scale.setScalar(0.95);
+    this.operator.group.position.y = -0.65; // ступни на подиуме
+    this.holder.add(this.operator.group);
+
     this.knife = null;
     this.skinKey = null;
     this.spin = 0;
     this.setSkin('steel');
 
     this.time = 0;
+  }
+
+  /** Сколько мешей в фигуре — для тестов и отладки. */
+  get operatorMeshes() {
+    let count = 0;
+    if (this.operator) this.operator.group.traverse((node) => { if (node.isMesh) count += 1; });
+    return count;
   }
 
   /** Меняет нож на выбранный скин. */
@@ -121,10 +135,12 @@ export class Lobby {
       this.knife = null;
     }
     const knife = buildKnife(skin.key);
-    knife.scale.setScalar(2.5);
-    knife.rotation.set(-0.35, 0, 0.22);
-    knife.position.set(0, 0, 0);
-    this.holder.add(knife);
+    // рукоять в кулаке, клинок смотрит вниз — видно и скин, и хват
+    knife.scale.setScalar(1.05);
+    knife.rotation.set(0.0, 0.35, -1.1);
+    knife.position.set(0, -0.1, 0.02);
+    const hand = this.operator && this.operator.pivots ? this.operator.pivots.handR : null;
+    (hand || this.holder).add(knife);
     this.knife = knife;
     // подсветка снизу подхватывает цвет скина
     if (this.key) this.key.color.setHex(skin.key === 'gold' ? 0xffd28a : KEY_COLOR);
@@ -133,20 +149,30 @@ export class Lobby {
   resize(aspect) {
     if (!widthOk(aspect)) return;
     this.camera.aspect = aspect;
-    // на вертикальном экране отводим камеру, чтобы нож не липла к краям
+    // на вертикальном экране отводим камеру, чтобы фигура влезла целиком
     const portrait = aspect < 1;
-    this.camera.position.set(0.12, portrait ? 0.72 : 0.58, portrait ? 4.2 : 3.5);
-    this.camera.lookAt(0, 0, 0);
+    this.camera.position.set(portrait ? 0.3 : 0.5, portrait ? 0.78 : 0.8, portrait ? 4.5 : 3.8);
+    this.camera.lookAt(0, 0.28, 0);
     this.camera.updateProjectionMatrix();
   }
 
   update(dt) {
     this.time += dt;
-    this.spin += dt * 0.42;
+    // фигура не крутится как витрина: медленно покачивается вокруг оси,
+    // чтобы было видно и лицо, и рюкзак, и нож в руке
+    this.spin += dt * 0.16;
     if (this.holder) {
-      this.holder.rotation.y = this.spin;
-      this.holder.position.y = Math.sin(this.time * 1.1) * 0.045;
-      this.holder.rotation.z = Math.sin(this.time * 0.7) * 0.05;
+      this.holder.rotation.y = Math.sin(this.time * 0.34) * 0.55;
+      this.holder.position.y = Math.sin(this.time * 1.1) * 0.012;
+      this.holder.rotation.z = Math.sin(this.time * 0.7) * 0.012;
+    }
+    // дыхание: корпус чуть поднимается, руки едут вместе с ним
+    if (this.operator) {
+      const breath = Math.sin(this.time * 1.5);
+      const { pivots } = this.operator;
+      if (pivots.armL) pivots.armL.rotation.x = 0.08 + breath * 0.02;
+      if (pivots.armR) pivots.armR.rotation.x = 0.18 + breath * 0.02;
+      this.operator.group.position.y = -0.65 + breath * 0.006;
     }
     if (this.dust) {
       const pos = this.dust.geometry.attributes.position;

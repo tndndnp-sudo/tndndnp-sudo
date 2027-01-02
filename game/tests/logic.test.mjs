@@ -881,6 +881,33 @@ if (walker && walker.elbows.length) {
   );
 }
 
+// --- боец арены: модель и лобби ---
+{
+  const { buildOperatorModel } = await import('../src/models/player.js');
+  const operator = buildOperatorModel();
+  const meshes = countMeshes(operator.group);
+  check(
+    'боец арены собран: тело, голова, руки, ноги',
+    meshes >= 28 && operator.height > 1.8 && !!operator.pivots.handR && !!operator.pivots.ankleL,
+    `мешей ${meshes}, рост ${operator.height.toFixed(2)} м`,
+  );
+
+  const { Lobby } = await import('../src/lobby.js');
+  const lobby = new Lobby();
+  lobby.update(0.3);
+  check(
+    'в лобби стоит боец, а не нож на подиуме',
+    lobby.operatorMeshes >= 28 && lobby.knife && lobby.knife.parent === lobby.operator.pivots.handR,
+    `мешей ${lobby.operatorMeshes}, нож в руке: ${lobby.knife && lobby.knife.parent ? 'да' : 'нет'}`,
+  );
+  lobby.setSkin('gold');
+  check(
+    'смена скина меняет нож в руке',
+    lobby.knife.userData.skin === 'gold' && lobby.skinKey === 'gold',
+    lobby.skinKey,
+  );
+}
+
 // --- экономика: метровалюта, награда, пороги ---
 const {
   baseReward,
