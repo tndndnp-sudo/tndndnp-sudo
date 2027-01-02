@@ -29,7 +29,6 @@ const { Player } = await import('../src/player.js');
 const { WeaponSystem } = await import('../src/weapon.js');
 const { EnemyManager } = await import('../src/enemies.js');
 const { Effects } = await import('../src/effects.js');
-const { Pickups } = await import('../src/pickups.js');
 const { circleBlocked } = await import('../src/physics.js');
 
 const results = [];
@@ -256,16 +255,6 @@ if (hit) {
   enemies.update(1 / 60, player, camera, t);
   check('труп убран из списка', !enemies.enemies.includes(hit.enemy));
 }
-
-// --- пикапы ---
-const pickups = new Pickups(scene, effects, audio);
-player.alive = true;
-player.health = 40;
-pickups.spawn(new THREE.Vector3(player.pos.x, 0, player.pos.z), 'health');
-let collected = null;
-for (let i = 0; i < 10; i++) pickups.update(1 / 60, player, (kind, amount) => (collected = { kind, amount }));
-check('аптечка подбирается', !!collected, collected ? collected.kind : 'нет');
-pickups.clear();
 
 // --- эффекты ---
 effects.burst(new THREE.Vector3(0, 1, 0), { count: 30, color: 0xff00ff, speed: 5 });
@@ -762,22 +751,6 @@ check(
   JSON.stringify(pickupMeshes),
 );
 
-const gotKinds = [];
-player.alive = true;
-player.health = 40;
-const dropPickup = (kind) => {
-  pickups.spawn({ x: player.pos.x, z: player.pos.z }, kind);
-  pickups.update(0.016, player, (picked, amount) => {
-    gotKinds.push(picked);
-    if (picked === 'health' || picked === 'bandage') player.heal(amount);
-  });
-};
-dropPickup('bandage');
-check('бинт подбирается и лечит', gotKinds.includes('bandage') && player.health > 40, `hp=${player.health}`);
-dropPickup('energy');
-check('энергетик подбирается', gotKinds.includes('energy'), gotKinds.join(','));
-pickups.clear();
-
 // --- неоновый нож: ожог цели и заражение соседей ---
 {
   const target = enemies.spawnEnemy('executioner', new THREE.Vector3(4, 0, 4));
@@ -827,6 +800,9 @@ pickups.clear();
   );
   // реакция на урон: модель дёргается в первые кадры после попадания
   const punchTarget = enemies.spawnEnemy('brute', new THREE.Vector3(1.2, 0, 1.2));
+  // выше в тестах игрока убивали: для анимации врагов он должен быть живым
+  player.alive = true;
+  player.health = 100;
   player.pos.set(0, 0, 0);
   // сперва снимаем обычную позу — она у каждого врага своя (lookAt может развернуть)
   for (let i = 0; i < 6; i++) enemies.update(1 / 60, player, camera, 5 + i / 60);
@@ -874,6 +850,7 @@ check(
   walker ? `мешей=${countMeshes(walker.group)}` : 'нет врага',
 );
 if (walker) {
+  player.alive = true;
   player.health = 100;
   player.pos.set(0, 0, 1.4);
   walker.pos.set(0, 0, 0);
@@ -903,6 +880,117 @@ if (walker && walker.elbows.length) {
     `предплечье ${elbowMin.toFixed(2)}, плечо ${shoulderMax.toFixed(2)}`,
   );
 }
+
+// --- экономика: метровалюта, награда, пороги ---
+const {
+  baseReward,
+  waveMultiplier,
+  waveStep,
+  killReward,
+  deathReward,
+  isEvacWave,
+  nextEvacWave,
+  buy,
+  loadWallet,
+  loadInventory,
+  saveWallet,
+  saveInventory,
+} = await import('../src/economy.js');
+
+check(
+  'с моба падает своя метровалюта',
+  baseReward('drone') === 100 &&
+    baseReward('shooter') === 150 &&
+    baseReward('skinwalker') === 300 &&
+    baseReward('brute') === 300 &&
+    baseReward('reaper') === 450 &&
+    baseReward('executioner') === 450,
+  ['drone', 'shooter', 'skinwalker', 'brute', 'reaper', 'executioner'].map((t) => `${t}:${baseReward(t)}`).join(', '),
+);
+
+check(
+  'множитель растёт по полосам волн',
+  waveMultiplier(1) === 1 &&
+    Math.abs(waveMultiplier(2) - 1.2) < 1e-9 &&
+    waveStep(10) === 1.2 &&
+    waveStep(11) === 1.15 &&
+    waveStep(21) === 1.1 &&
+    waveStep(31) === 1.07 &&
+    waveStep(51) === 1.05,
+  `в1=${waveMultiplier(1)}, в2=${waveMultiplier(2).toFixed(2)}, в10=${waveMultiplier(10).toFixed(2)}, в20=${waveMultiplier(20).toFixed(2)}`,
+);
+
+check(
+  'на 10 волне дрон стоит примерно впятеро больше',
+  killReward('drone', 10) === Math.round(100 * waveMultiplier(10)) && killReward('drone', 10) > 500,
+  `${killReward('drone', 10)} ʍ`,
+);
+
+check('выше 50 волны рост медленный', waveMultiplier(60) > waveMultiplier(50) && waveMultiplier(60) / waveMultiplier(50) < 1.7, `×${(waveMultiplier(60) / waveMultiplier(50)).toFixed(2)} за 10 волн`);
+
+check('при смерти остаётся 5% нафармленного', deathReward(1000) === 50 && deathReward(0) === 0, `${deathReward(1000)} из 1000`);
+
+check(
+  'выход эвакуации только на 10, 20, 30…',
+  isEvacWave(10) && isEvacWave(20) && isEvacWave(40) && !isEvacWave(9) && !isEvacWave(11) && !isEvacWave(0),
+  `10=${isEvacWave(10)}, 9=${isEvacWave(9)}, 20=${isEvacWave(20)}`,
+);
+check('следующий выход считается от текущей волны', nextEvacWave(0) === 10 && nextEvacWave(11) === 20, `${nextEvacWave(11)}`);
+
+{
+  const shopCheck = buy(3000, { medkit: 0, energy: 0 }, 'medkit');
+  check(
+    'аптечка покупается за 2000',
+    shopCheck.ok && shopCheck.wallet === 1000 && shopCheck.inventory.medkit === 1,
+    `${shopCheck.wallet} ʍ, аптечек ${shopCheck.inventory.medkit}`,
+  );
+  const poor = buy(100, { medkit: 0, energy: 0 }, 'medkit');
+  check('без денег покупка не проходит', poor.ok === false, poor.reason);
+  const drinks = buy(500, { medkit: 0, energy: 0 }, 'energy');
+  check('энергетик стоит 60', drinks.ok && drinks.wallet === 440, `${drinks.wallet} ʍ`);
+}
+
+// кошелёк и инвентарь переживают перезапуск
+globalThis.localStorage = (() => {
+  const store = new Map();
+  return {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear(),
+  };
+})();
+saveWallet(4321);
+saveInventory({ medkit: 2, energy: 5 });
+check(
+  'кошелёк и инвентарь сохраняются между вылазками',
+  loadWallet() === 4321 && loadInventory().medkit === 2 && loadInventory().energy === 5,
+  `${loadWallet()} ʍ, ${JSON.stringify(loadInventory())}`,
+);
+delete globalThis.localStorage;
+
+// --- брони больше нет, энергия по порогу ---
+const armorProbe = Object.assign(Object.create(Object.getPrototypeOf(player)), player);
+armorProbe.health = 100;
+armorProbe.alive = true;
+armorProbe.damage = Player.prototype.damage.bind(armorProbe);
+armorProbe.damage(30);
+check(
+  'броня убрана: весь урон идёт в здоровье',
+  armorProbe.health === 70 && armorProbe.armor === undefined,
+  `hp=${armorProbe.health}, armor=${armorProbe.armor}`,
+);
+
+const energyProbe = Object.assign(Object.create(Object.getPrototypeOf(player)), player);
+energyProbe.energy = 0;
+energyProbe.addEnergy(50);
+check('энергетик набирает 50 значений', energyProbe.energy === 50, `${energyProbe.energy}`);
+energyProbe.energy = 150;
+check('на 75% шкалы ускорения ещё нет', energyProbe.energyBoosted === false, `${energyProbe.energy}/200`);
+energyProbe.addEnergy(50);
+check('выше 75% шкалы ускорение включается', energyProbe.energyBoosted === true, `${energyProbe.energy}/200`);
+energyProbe.addEnergy(50);
+check('шкала упирается в 200', energyProbe.energy === 200, `${energyProbe.energy}`);
 
 console.log(results.join('\n'));
 const failed = results.filter((r) => r.startsWith('FAIL'));

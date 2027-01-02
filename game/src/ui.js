@@ -1,4 +1,4 @@
-import { settings } from './config.js';
+import { CONFIG, settings } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,8 +17,18 @@ export class UI {
     this.hpValue = $('hpValue');
     this.hpBar = $('hpBar');
     this.hpVital = this.hpBar ? this.hpBar.closest('.vital') : null;
-    this.armorValue = $('armorValue');
-    this.armorBar = $('armorBar');
+    this.moneyValue = $('moneyValue');
+    this.energyValue = $('energyValue');
+    this.energyBar = $('energyBar');
+    this.energyMark = $('energyMark');
+    this.energyVital = $('energyVital');
+    this.medCount = $('medCount');
+    this.energyCount = $('energyCount');
+    this.useMedBtn = $('useMedBtn');
+    this.useEnergyBtn = $('useEnergyBtn');
+    this.evacPrompt = $('evacPrompt');
+    this.evacSub = $('evacSub');
+    this.lobbyWallet = $('lobbyWallet');
     this.ammoValue = $('ammoValue');
     this.ammoBar = $('ammoBar');
     this.ammoBlock = $('ammoBlock');
@@ -35,6 +45,19 @@ export class UI {
     this.finalWave = $('finalWave');
     this.finalScore = $('finalScore');
     this.finalKills = $('finalKills');
+    this.finalMoney = $('finalMoney');
+    this.finalMoneyLabel = $('finalMoneyLabel');
+    this.finalWallet = $('finalWallet');
+    this.overTitle = $('overTitle');
+    this.overNote = $('overNote');
+
+    // магазин
+    this.shopWallet = $('shopWallet');
+    this.medPrice = $('medPrice');
+    this.energyPrice = $('energyPrice');
+    this.medStock = $('medStock');
+    this.energyStock = $('energyStock');
+    this.shopButtons = Array.prototype.slice.call(document.querySelectorAll('[data-shop-buy]'));
 
     this.touch = $('touch');
 
@@ -61,7 +84,6 @@ export class UI {
     this.layoutBtn = $('layoutBtn');
 
     // оружие, fps, обновления
-    this.buffPill = $('buffPill');
     this.knifeSkinsHost = $('knifeSkins');
     this.knifeSkinBtn = $('knifeSkinBtn');
     this.weaponChip = $('weaponChip');
@@ -528,6 +550,21 @@ export class UI {
   // ---------------- лобби ----------------
 
   bindLobby() {
+    for (const btn of this.shopButtons) {
+      btn.addEventListener('click', () => {
+        if (this.onShopBuy) this.onShopBuy(btn.dataset.shopBuy);
+      });
+    }
+    if (this.useMedBtn) {
+      this.useMedBtn.addEventListener('click', () => {
+        if (this.onUseItem) this.onUseItem('medkit');
+      });
+    }
+    if (this.useEnergyBtn) {
+      this.useEnergyBtn.addEventListener('click', () => {
+        if (this.onUseItem) this.onUseItem('energy');
+      });
+    }
     for (const tab of this.drawerTabs) {
       tab.addEventListener('click', () => this.openDrawer(tab.dataset.drawer));
     }
@@ -564,6 +601,7 @@ export class UI {
         controls: 'УПРАВЛЕНИЕ',
         view: 'ПРИЦЕЛ И НОЖ',
         graphics: 'ГРАФИКА',
+        shop: 'МАГАЗИН',
         updates: 'ОБНОВЛЕНИЯ',
       };
       this.drawerTitle.textContent = titles[tab] || 'НАСТРОЙКИ';
@@ -665,6 +703,12 @@ export class UI {
       if (this.scoreValue) this.scoreValue.textContent = String(state.score);
     }
 
+    const money = Math.max(0, Math.floor(state.money || 0));
+    if (cache.money !== money) {
+      cache.money = money;
+      if (this.moneyValue) this.moneyValue.textContent = String(money);
+    }
+
     const hpFrac = Math.max(0, state.health / state.maxHealth);
     const hpRounded = Math.round(hpFrac * 200) / 200;
     if (cache.hpFrac !== hpRounded) {
@@ -678,16 +722,36 @@ export class UI {
       if (this.hpValue) this.hpValue.textContent = hpValue;
     }
 
-    const armorFrac = Math.max(0, state.armor / state.maxArmor);
-    const armorRounded = Math.round(armorFrac * 200) / 200;
-    if (cache.armorFrac !== armorRounded) {
-      cache.armorFrac = armorRounded;
-      if (this.armorBar) this.armorBar.style.width = `${armorFrac * 100}%`;
+    // шкала энергетиков: 0..200, ускорение — только выше красной отметки
+    const maxEnergy = state.maxEnergy || 200;
+    const energyFrac = Math.max(0, Math.min(1, (state.energy || 0) / maxEnergy));
+    const energyRounded = Math.round(energyFrac * 200) / 200;
+    if (cache.energyFrac !== energyRounded) {
+      cache.energyFrac = energyRounded;
+      if (this.energyBar) this.energyBar.style.width = `${energyFrac * 100}%`;
     }
-    const armorValue = String(Math.max(0, Math.round(state.armor)));
-    if (cache.armorValue !== armorValue) {
-      cache.armorValue = armorValue;
-      if (this.armorValue) this.armorValue.textContent = armorValue;
+    if (cache.energyBoosted !== !!state.energyBoosted) {
+      cache.energyBoosted = !!state.energyBoosted;
+      if (this.energyVital) this.energyVital.classList.toggle('boosted', !!state.energyBoosted);
+    }
+    const energyValue = String(Math.max(0, Math.round(state.energy || 0)));
+    if (cache.energyValue !== energyValue) {
+      cache.energyValue = energyValue;
+      if (this.energyValue) this.energyValue.textContent = energyValue;
+    }
+    if (state.energyThreshold != null) this.setEnergyThreshold(state.energyThreshold);
+
+    const medkits = Math.max(0, state.medkits || 0);
+    if (cache.medkits !== medkits) {
+      cache.medkits = medkits;
+      if (this.medCount) this.medCount.textContent = String(medkits);
+      if (this.useMedBtn) this.useMedBtn.classList.toggle('empty', medkits <= 0);
+    }
+    const drinks = Math.max(0, state.energyDrinks || 0);
+    if (cache.drinks !== drinks) {
+      cache.drinks = drinks;
+      if (this.energyCount) this.energyCount.textContent = String(drinks);
+      if (this.useEnergyBtn) this.useEnergyBtn.classList.toggle('empty', drinks <= 0);
     }
 
     const melee = !!state.weaponIsMelee;
@@ -697,16 +761,6 @@ export class UI {
       if (this.ammoMax) this.ammoMax.textContent = melee ? '' : `/ ${state.magSize}`;
       if (this.ammoBar) this.ammoBar.style.width = melee ? '100%' : `${(state.ammo / state.magSize) * 100}%`;
       if (this.ammoBlock) this.ammoBlock.classList.toggle('empty', !melee && state.ammo === 0);
-    }
-
-    const buffTime = Math.max(0, state.buffTime || 0);
-    const buffLabel = buffTime > 0 ? `ЭНЕРГЕТИК ${Math.ceil(buffTime)}с` : '';
-    if (cache.buff !== buffLabel) {
-      cache.buff = buffLabel;
-      if (this.buffPill) {
-        this.buffPill.textContent = buffLabel;
-        this.buffPill.classList.toggle('is-hidden', !buffLabel);
-      }
     }
 
     if (cache.reloadHint !== state.showReloadHint) {
@@ -769,10 +823,59 @@ export class UI {
     if (this.killFeedEl) this.killFeedEl.innerHTML = '';
   }
 
-  showResults({ wave, score, kills }) {
+  showResults({ wave, score, kills, reason = 'dead', money = 0, matchMoney = 0, wallet = 0 }) {
     if (this.finalWave) this.finalWave.textContent = String(wave);
     if (this.finalScore) this.finalScore.textContent = String(score);
     if (this.finalKills) this.finalKills.textContent = String(kills);
+    const evacuated = reason === 'extracted';
+    if (this.overTitle) this.overTitle.textContent = evacuated ? 'ЭВАКУАЦИЯ' : 'ВЫ УНИЧТОЖЕНЫ';
+    if (this.finalMoneyLabel) this.finalMoneyLabel.textContent = evacuated ? 'Вынесено' : 'Осталось 5%';
+    if (this.finalMoney) this.finalMoney.textContent = `${matchMoney} → ${money} ʍ`;
+    if (this.finalWallet) this.finalWallet.textContent = `${wallet} ʍ`;
+    if (this.overNote) {
+      this.overNote.textContent = evacuated
+        ? 'Ушёл через выход: метровалюта и остаток инвентаря при тебе.'
+        : `Нафармлено ${matchMoney} ʍ, на руках осталось ${money} ʍ, инвентарь очищен.`;
+    }
+  }
+
+  /** Красная отметка порога ускорения на шкале энергетиков. */
+  setEnergyThreshold(frac) {
+    const left = Math.max(0, Math.min(1, Number(frac) || 0)) * 100;
+    if (this.energyMark && this.energyMark.dataset.left !== String(left)) {
+      this.energyMark.dataset.left = String(left);
+      this.energyMark.style.left = `${left}%`;
+    }
+  }
+
+  /** Кошелёк и остатки инвентаря в магазине и профиле. */
+  setShop(wallet, inventory = {}) {
+    const currency = CONFIG.economy.currency;
+    const money = Math.max(0, Math.floor(wallet || 0));
+    if (this.shopWallet) this.shopWallet.textContent = `${money} ${currency}`;
+    if (this.lobbyWallet) this.lobbyWallet.textContent = `${money} ${currency}`;
+    if (this.medPrice) this.medPrice.textContent = `${CONFIG.shop.medkit.price} ${currency}`;
+    if (this.energyPrice) this.energyPrice.textContent = `${CONFIG.shop.energy.price} ${currency}`;
+    const medkits = Math.max(0, inventory.medkit || 0);
+    const drinks = Math.max(0, inventory.energy || 0);
+    if (this.medStock) this.medStock.textContent = `×${medkits}`;
+    if (this.energyStock) this.energyStock.textContent = `×${drinks}`;
+    for (const btn of this.shopButtons) {
+      const item = CONFIG.shop[btn.dataset.shopBuy];
+      btn.disabled = !!item && money < item.price;
+    }
+  }
+
+  setLobbyWallet(wallet) {
+    if (this.lobbyWallet) this.lobbyWallet.textContent = `${Math.max(0, Math.floor(wallet || 0))} ʍ`;
+  }
+
+  /** Плашка выхода эвакуации в бою. */
+  setEvacOpen(open, info = {}) {
+    if (this.evacPrompt) this.evacPrompt.classList.toggle('is-hidden', !open);
+    if (open && this.evacSub) {
+      this.evacSub.textContent = `Выход открыт: ${info.money || 0} ʍ уйдёт с тобой, волна ${info.wave || 0}`;
+    }
   }
 
   update(dt) {

@@ -4,6 +4,8 @@ import { settings } from './config.js';
 
 const KEY_ACTIONS = {
   Space: 'jump',
+  KeyF: 'medkit',
+  KeyG: 'energyDrink',
   KeyR: 'reload',
   KeyQ: 'switchWeapon',
   KeyK: 'knifeSkin',

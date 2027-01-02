@@ -55,7 +55,7 @@ check(
 );
 check(
   'каталог: аптечка, бинт, энергетик, броня',
-  byGroup('Предметы').length === 4,
+  byGroup('Предметы').length === 2,
   byGroup('Предметы').map((i) => i.label).join(', '),
 );
 check(

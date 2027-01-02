@@ -17,7 +17,6 @@ export const CONFIG = {
     jumpSpeed: 6.9,
     gravity: 24,
     maxHealth: 100,
-    maxArmor: 100,
     spawn: { x: 0, z: 19, yaw: 0 },
     stepUpBob: 0.055,
     // золотой нож: в прыжке можно стрейфить и понемногу разгоняться
@@ -68,18 +67,51 @@ export const CONFIG = {
     speedScalePerWave: 0.022,
   },
 
-  pickups: {
-    healAmount: 35,
-    bandageAmount: 16,
-    armorAmount: 40,
-    // энергетик: сколько секунд длится ускорение и насколько оно сильное
-    energyTime: 9,
-    energySpeed: 1.32,
-    energyReload: 0.6,
+  // Шкала энергетиков: 0..200. Энергетик из магазина набирает 50,
+  // ускорение включается, только когда шкала выше 75% (красная отметка).
+  energy: {
+    max: 200,
+    perDrink: 50,
+    boostThreshold: 0.75,
+    boost: 1.1,
   },
+
+  // Магазин в лобби: цены в метровалюте (ʍ).
+  shop: {
+    medkit: { label: 'Аптечка', price: 2000, heal: 50 },
+    energy: { label: 'Энергетик', price: 60, charge: 50 },
+  },
+
+  // Экономика вылазки.
+  economy: {
+    currency: 'ʍ',
+    // сколько метровалюты падает с моба
+    killReward: {
+      drone: 100,
+      shooter: 150,
+      skinwalker: 300,
+      brute: 300,
+      reaper: 450,
+      executioner: 450,
+    },
+    // рост награды: с каждой волны множитель умножается на шаг своей полосы
+    waveGrowth: [
+      { upTo: 10, step: 1.2 },
+      { upTo: 20, step: 1.15 },
+      { upTo: 30, step: 1.1 },
+      { upTo: 50, step: 1.07 },
+      { upTo: Infinity, step: 1.05 },
+    ],
+    deathKeep: 0.05, // при смерти на руках остаётся 5% нафармленного
+    evacEveryWaves: 10, // выход эвакуации на 10, 20, 30…
+  },
+
+  // Броня убрана: урон идёт сразу в здоровье.
 };
 
 export const SETTINGS_KEY = 'gryaz-arena-settings-v3';
+export const WALLET_KEY = 'gryaz-arena-wallet-v1';
+export const INVENTORY_KEY = 'gryaz-arena-inventory-v1';
 export const LEGACY_SETTINGS_KEY = 'gryaz-arena-settings-v2';
 export const BEST_KEY = 'gryaz-arena-best-v1';
 

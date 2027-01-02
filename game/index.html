@@ -45,25 +45,48 @@
             <span class="label">ОЧКИ</span>
             <span id="scoreValue" class="value">0</span>
           </div>
+          <div class="money-block">
+            <span class="label">МЕТРОВАЛЮТА</span>
+            <span id="moneyValue" class="value">0</span>
+          </div>
         </div>
 
-        <div class="bottom-left">
-          <div class="vitals">
-            <div class="vital">
-              <span class="vital-icon">HP</span>
-              <div class="vital-body">
-                <div class="vital-bar"><i id="hpBar"></i></div>
-                <span id="hpValue" class="vital-num">100</span>
-              </div>
+        <!-- выход эвакуации: появляется на 10, 20, 30… волнах -->
+        <div id="evacPrompt" class="evac-prompt is-hidden">
+          <span class="evac-kicker">ВЫХОД ОТКРЫТ</span>
+          <span class="evac-sub" id="evacSub">Уйди с деньгами или продолжай бой</span>
+          <div class="evac-actions">
+            <button id="evacGoBtn" class="btn primary tiny">ЭВАКУАЦИЯ</button>
+            <button id="evacSkipBtn" class="btn ghost tiny">ДАЛЬШЕ</button>
+          </div>
+        </div>
+
+        <!-- здоровье и шкала энергетиков: снизу по центру -->
+        <div class="center-vitals">
+          <div class="vital cv-row">
+            <span class="vital-icon">HP</span>
+            <div class="vital-body">
+              <div class="vital-bar cv-bar"><i id="hpBar"></i></div>
+              <span id="hpValue" class="vital-num">100</span>
             </div>
-            <div class="vital armor">
-              <span class="vital-icon">AR</span>
-              <div class="vital-body">
-                <div class="vital-bar"><i id="armorBar"></i></div>
-                <span id="armorValue" class="vital-num">0</span>
+          </div>
+          <div class="vital cv-row energy" id="energyVital">
+            <span class="vital-icon">ЭН</span>
+            <div class="vital-body">
+              <div class="vital-bar cv-bar energy-bar">
+                <i id="energyBar"></i>
+                <span class="energy-mark" id="energyMark"></span>
               </div>
+              <span id="energyValue" class="vital-num">0</span>
             </div>
-            <div class="buff-pill is-hidden" id="buffPill">ЭНЕРГЕТИК</div>
+          </div>
+          <div class="cv-items">
+            <button class="cv-item" id="useMedBtn" aria-label="Аптечка">
+              <span>АПТЕЧКА</span><b class="mono" id="medCount">0</b>
+            </button>
+            <button class="cv-item" id="useEnergyBtn" aria-label="Энергетик">
+              <span>ЭНЕРГЕТИК</span><b class="mono" id="energyCount">0</b>
+            </button>
           </div>
         </div>
 
@@ -197,6 +220,10 @@
                 <span class="stat-value mono"><b id="bestValue">0</b></span>
               </div>
               <div class="stat-rows">
+                <div class="stat-row money-row">
+                  <span>Метровалюта</span>
+                  <b class="mono" id="lobbyWallet">0</b>
+                </div>
                 <div class="stat-row">
                   <span>Лучшая волна</span>
                   <b class="mono" id="lobbyBestWave">0</b>
@@ -211,8 +238,9 @@
                 </div>
               </div>
               <p class="panel-note">
-                Каждая волна злее предыдущей. Энергетик держит скорость девять секунд, броня гасит
-                удар в сорок.
+                С мобов падает метровалюта, каждую волну её больше. На 10, 20, 30… волне
+                открывается выход эвакуации: только с ним деньги и инвентарь остаются при тебе.
+                Убьют — на руках останется 5%.
               </p>
             </section>
 
@@ -296,6 +324,7 @@
             <nav class="foot-tabs">
               <button class="tab" data-drawer="controls">УПРАВЛЕНИЕ</button>
               <button class="tab" data-drawer="view">ПРИЦЕЛ И НОЖ</button>
+              <button class="tab" data-drawer="shop">МАГАЗИН</button>
               <button class="tab" data-drawer="graphics">ГРАФИКА</button>
               <button class="tab" data-drawer="updates" id="updatesTab">ОБНОВЛЕНИЯ</button>
             </nav>
@@ -433,6 +462,36 @@
                   </div>
                 </details>
 
+                <details class="settings-group" data-tab="shop">
+                  <summary>Магазин снаряжения</summary>
+                  <div class="shop-head">
+                    <span>На руках</span>
+                    <b class="mono" id="shopWallet">0 ʍ</b>
+                  </div>
+                  <div class="shop-row" data-shop-item="medkit">
+                    <div class="shop-info">
+                      <b>Аптечка</b>
+                      <span>лечит 50 HP, берётся в бой</span>
+                    </div>
+                    <span class="shop-price mono" id="medPrice">2000 ʍ</span>
+                    <span class="shop-stock mono" id="medStock">×0</span>
+                    <button class="btn primary tiny shop-buy" data-shop-buy="medkit">КУПИТЬ</button>
+                  </div>
+                  <div class="shop-row" data-shop-item="energy">
+                    <div class="shop-info">
+                      <b>Энергетик</b>
+                      <span>+50 к шкале; выше 75% — скорость ×1.1</span>
+                    </div>
+                    <span class="shop-price mono" id="energyPrice">60 ʍ</span>
+                    <span class="shop-stock mono" id="energyStock">×0</span>
+                    <button class="btn primary tiny shop-buy" data-shop-buy="energy">КУПИТЬ</button>
+                  </div>
+                  <p class="shop-note">
+                    Купленное уходит с тобой в бой. Убьют — инвентарь сгорает и остаётся только 5%
+                    нафармленной метровалюты. Ушёл через эвакуацию — деньги и остаток инвентаря целы.
+                  </p>
+                </details>
+
                 <details class="settings-group" id="updatesGroup" data-tab="updates">
                   <summary>Обновления</summary>
                   <div class="row"><span>Версия</span><b id="versionValue">—</b></div>
@@ -457,6 +516,8 @@
                   <div><kbd>Q</kbd><span>нож / автомат</span></div>
                   <div><kbd>Shift</kbd><span>бег</span></div>
                   <div><kbd>Space</kbd><span>прыжок</span></div>
+                  <div><kbd>F</kbd><span>аптечка</span></div>
+                  <div><kbd>G</kbd><span>энергетик</span></div>
                   <div><kbd>Esc</kbd><span>пауза</span></div>
                 </div>
                 <div class="controls-help is-hidden" id="helpTouch">
@@ -464,6 +525,7 @@
                   <div><kbd>Свайп справа</kbd><span>прицел</span></div>
                   <div><kbd>ОГОНЬ</kbd><span>стрельба + прицел</span></div>
                   <div><kbd>⇄</kbd><span>смена оружия</span></div>
+                  <div><kbd>АПТЕЧКА / ЭН</kbd><span>предметы снизу по центру</span></div>
                   <div><kbd>Гироскоп</kbd><span>доводка прицела</span></div>
                 </div>
               </div>
@@ -494,12 +556,15 @@
             <span class="kicker">РЕЗУЛЬТАТ ВЫЛАЗКИ</span>
             <span class="panel-num mono" id="overTag">—</span>
           </div>
-          <h2 class="dead">ВЫ УНИЧТОЖЕНЫ</h2>
+          <h2 class="dead" id="overTitle">ВЫ УНИЧТОЖЕНЫ</h2>
           <div class="result-grid">
             <div><span>Волна</span><b id="finalWave">1</b></div>
             <div><span>Очки</span><b id="finalScore">0</b></div>
             <div><span>Убито</span><b id="finalKills">0</b></div>
+            <div><span id="finalMoneyLabel">Нафармлено</span><b id="finalMoney">0</b></div>
+            <div><span>На руках</span><b id="finalWallet">0</b></div>
           </div>
+          <p class="best" id="overNote">При смерти остаётся 5% нафармленного, инвентарь очищается.</p>
           <p class="best">Рекорд: <b id="bestValue2">0</b></p>
           <button class="btn primary" id="againBtn">ЕЩЁ РАЗ</button>
           <button class="btn ghost" id="overMenuBtn">В ЛОББИ</button>

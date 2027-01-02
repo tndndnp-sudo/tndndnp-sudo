@@ -154,6 +154,114 @@ const BLOCK_COLOR = 0x2b3348;
 const PILLAR_COLOR = 0x262d42;
 const TOWER_COLOR = 0x0b0e18;
 
+/**
+ * Точка эвакуации: открывается на 10, 20, 30… волнах.
+ * Латунное кольцо на полу, столб света и четыре стойки — без неона,
+ * в палитре интерфейса.
+ */
+export class EvacZone {
+  constructor(scene) {
+    this.scene = scene;
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    this.active = false;
+    this.time = 0;
+    // дальний от входа край арены: до выхода надо дойти, а не родиться в нём
+    this.position = new THREE.Vector3(0, 0, -18);
+    this.radius = 2.1;
+
+    const brass = 0xe6a13c;
+    const red = 0xd9482f;
+
+    const ringGeo = new THREE.TorusGeometry(1.9, 0.07, 8, 44);
+    this.ringMat = new THREE.MeshBasicMaterial({ color: brass, transparent: true, opacity: 0.9 });
+    const ring = new THREE.Mesh(ringGeo, this.ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.05;
+    this.group.add(ring);
+    this.ring = ring;
+
+    const plateGeo = new THREE.CylinderGeometry(1.9, 1.9, 0.03, 32);
+    this.plateMat = new THREE.MeshBasicMaterial({
+      color: brass,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const plate = new THREE.Mesh(plateGeo, this.plateMat);
+    plate.position.y = 0.04;
+    this.group.add(plate);
+
+    const beamGeo = new THREE.CylinderGeometry(1.5, 1.7, 9, 20, 1, true);
+    this.beamMat = new THREE.MeshBasicMaterial({
+      color: brass,
+      transparent: true,
+      opacity: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const beam = new THREE.Mesh(beamGeo, this.beamMat);
+    beam.position.y = 4.5;
+    this.group.add(beam);
+    this.beam = beam;
+
+    // четыре стойки по кругу: читается как шлюз, а не как магический круг
+    const postGeo = new THREE.BoxGeometry(0.14, 1.5, 0.14);
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x2b271f, metalness: 0.3, roughness: 0.7 });
+    const capMat = new THREE.MeshBasicMaterial({ color: red });
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(Math.cos(a) * 2.05, 0.75, Math.sin(a) * 2.05);
+      this.group.add(post);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.2), capMat);
+      cap.position.set(post.position.x, 1.54, post.position.z);
+      this.group.add(cap);
+    }
+
+    const light = new THREE.PointLight(brass, 1.4, 12, 2);
+    light.position.y = 1.6;
+    this.group.add(light);
+    this.light = light;
+
+    this.group.position.copy(this.position);
+    this.scene.add(this.group);
+  }
+
+  show(position) {
+    if (position) this.position.copy(position);
+    this.group.position.copy(this.position);
+    this.group.visible = true;
+    this.active = true;
+  }
+
+  hide() {
+    this.group.visible = false;
+    this.active = false;
+  }
+
+  /** Игрок внутри зоны? */
+  contains(pos) {
+    if (!this.active) return false;
+    const dx = pos.x - this.position.x;
+    const dz = pos.z - this.position.z;
+    return dx * dx + dz * dz <= this.radius * this.radius;
+  }
+
+  update(dt) {
+    if (!this.active) return;
+    this.time += dt;
+    const pulse = 0.5 + Math.sin(this.time * 2.6) * 0.5;
+    this.ringMat.opacity = 0.65 + pulse * 0.3;
+    this.plateMat.opacity = 0.1 + pulse * 0.14;
+    this.beamMat.opacity = 0.06 + pulse * 0.08;
+    this.light.intensity = 1.1 + pulse * 0.9;
+    this.ring.rotation.z += dt * 0.5;
+  }
+}
+
 export function buildWorld(scene, options = {}) {
   const shadows = options.shadows !== false;
   // дешёвые материалы (Lambert вместо PBR) и меньше источников света на слабых устройствах

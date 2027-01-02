@@ -611,27 +611,162 @@ check('проверка обновлений нашла новую версию'
 check('кнопка «Скачать» появилась', !$('downloadUpdateBtn').classList.contains('is-hidden'));
 check('в кнопке версия обновления', text('downloadUpdateBtn').includes('99.0.0'), text('downloadUpdateBtn'));
 
-// ---------- энергетик и скины ножа ----------
-check('индикатор ускорения скрыт по умолчанию', $('buffPill').classList.contains('is-hidden'));
-game.collectPickup('energy', 9);
+// ---------- брони нет, здоровье и энергия снизу по центру ----------
+check('брони в интерфейсе больше нет', !$('armorBar') && !$('armorValue') && !$('buffPill'));
+check(
+  'здоровье и шкала энергетиков стоят снизу по центру',
+  !!$('hpBar') && !!$('energyBar') && !!$('energyMark') && $('hpBar').closest('.center-vitals') === $('energyBar').closest('.center-vitals'),
+  $('energyBar') ? $('energyBar').className : 'нет шкалы',
+);
+check(
+  'красная отметка стоит на 75% шкалы',
+  $('energyMark').style.left === '75%',
+  $('energyMark').style.left || 'нет стиля',
+);
+check(
+  'шкала энергетиков показывает 0 из 200 в начале',
+  text('energyValue') === '0',
+  `${text('energyValue')} (максимум ${window.__energyMax || ''})`,
+);
+
+// ---------- магазин, метровалюта и предметы ----------
+window.localStorage.setItem('gryaz-arena-wallet-v1', '3000');
+window.localStorage.setItem('gryaz-arena-inventory-v1', '{"medkit":0,"energy":0}');
+game.wallet = 3000;
+game.inventory = { medkit: 0, energy: 0 };
+game.ui.setShop(game.wallet, game.inventory);
+check('кошелёк виден в магазине', text('shopWallet').includes('3000'), text('shopWallet'));
+check(
+  'цены в магазине из конфига',
+  text('medPrice').includes('2000') && text('energyPrice').includes('60'),
+  `${text('medPrice')} / ${text('energyPrice')}`,
+);
+
+const buyMed = window.document.querySelector('[data-shop-buy="medkit"]');
+buyMed.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check(
+  'аптечка покупается за 2000 и появляется в инвентаре',
+  game.wallet === 1000 && game.inventory.medkit === 1,
+  `${game.wallet} ʍ, аптечек ${game.inventory.medkit}`,
+);
+const buyEnergy = window.document.querySelector('[data-shop-buy="energy"]');
+buyEnergy.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check(
+  'энергетик покупается за 60',
+  game.wallet === 940 && game.inventory.energy === 1,
+  `${game.wallet} ʍ, энергетиков ${game.inventory.energy}`,
+);
+
+// в бою предметы тратятся из матчевой копии
+game.startRun();
 step(2);
+game.matchInventory = { medkit: 1, energy: 1 };
+game.player.health = 40;
+game.ui.updateHUD({
+  wave: 1,
+  score: 0,
+  health: 40,
+  maxHealth: 100,
+  money: 250,
+  energy: 0,
+  maxEnergy: 200,
+  energyThreshold: 0.75,
+  medkits: 1,
+  energyDrinks: 1,
+  ammo: 30,
+  magSize: 30,
+  weaponIsMelee: false,
+  spread: 0,
+  speedRatio: 0,
+  waveClearedFraction: 0,
+});
+check('аптечек и энергетиков видно в HUD', text('medCount') === '1' && text('energyCount') === '1', `${text('medCount')}/${text('energyCount')}`);
+$('useMedBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('аптечка лечит в бою и тратится', game.player.health > 40 && game.matchInventory.medkit === 0, `hp=${game.player.health}`);
+$('useEnergyBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(1);
+check('энергетик набирает 50 к шкале', game.player.energy === 50, `${game.player.energy}/200`);
+check('до порога ускорения нет', game.player.speedBoost === 1, `boost=${game.player.speedBoost}`);
+
+game.player.energy = 175;
+step(3);
 check(
-  'энергетик ускоряет игрока',
-  game.player.speedBoost > 1 && game.energyTimer > 8,
-  `boost=${game.player.speedBoost}, таймер=${game.energyTimer.toFixed(1)}с`,
-);
-check(
-  'ускорение видно в HUD',
-  !$('buffPill').classList.contains('is-hidden') && text('buffPill').includes('ЭНЕРГЕТИК'),
-  text('buffPill'),
-);
-game.energyTimer = 0.15;
-step(30);
-check(
-  'ускорение заканчивается',
-  game.player.speedBoost === 1 && $('buffPill').classList.contains('is-hidden'),
+  'выше 75% шкалы включается ускорение ×1.1',
+  Math.abs(game.player.speedBoost - 1.1) < 0.001,
   `boost=${game.player.speedBoost}`,
 );
+check('на шкале видно состояние ускорения', $('energyVital').classList.contains('boosted'));
+
+// ---------- деньги с моба и множитель волны ----------
+{
+  const before = game.matchMoney;
+  game.wave = 1;
+  game.onKill({ def: { score: 100, label: 'Дрон' }, type: 'drone' }, false);
+  check('с дрона падает 100 метровалюты', game.matchMoney - before === 100, `+${game.matchMoney - before}`);
+  game.wave = 10;
+  const before10 = game.matchMoney;
+  game.onKill({ def: { score: 100, label: 'Дрон' }, type: 'drone' }, false);
+  check(
+    'на 10 волне награда выросла по множителю',
+    game.matchMoney - before10 >= 500,
+    `+${game.matchMoney - before10}`,
+  );
+  game.syncHUD();
+  check('деньги видны в HUD', text('moneyValue') === String(Math.floor(game.matchMoney)), text('moneyValue'));
+}
+
+// ---------- выход эвакуации ----------
+game.wave = 10;
+game.betweenWaves = false;
+// волна «зачищена» — очередь и живые враги пусты, тогда updateWaves открывает выход
+game.enemies.spawnQueue.length = 0;
+for (const enemy of [...game.enemies.enemies]) enemy.dispose();
+game.enemies.enemies.length = 0;
+step(2);
+check('на 10 волне открывается эвакуация', game.evacOpen === true && !$('evacPrompt').classList.contains('is-hidden'));
+check('выход появился в арене', game.evac.group.visible === true);
+$('evacSkipBtn').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+step(6);
+check(
+  '«дальше» закрывает выход и не открывает его снова',
+  game.evacOpen === false && $('evacPrompt').classList.contains('is-hidden'),
+  `evacOpen=${game.evacOpen}`,
+);
+game.evacTaken = 0;
+game.betweenWaves = false;
+step(2);
+game.player.pos.set(0, 0, game.evac.position.z);
+const moneyBeforeEvac = game.matchMoney;
+const walletBeforeEvac = game.wallet;
+step(2);
+check(
+  'вход в зону выносит все деньги',
+  game.state === 'extracted' && game.wallet === walletBeforeEvac + Math.floor(moneyBeforeEvac),
+  `${walletBeforeEvac} + ${Math.floor(moneyBeforeEvac)} = ${game.wallet}`,
+);
+check('на экране результатов — эвакуация', text('overTitle') === 'ЭВАКУАЦИЯ', text('overTitle'));
+
+// ---------- смерть: 5% на руки, инвентарь сгорает ----------
+game.state = 'playing';
+game.wallet = 0;
+game.matchMoney = 1000;
+game.matchInventory = { medkit: 3, energy: 2 };
+game.player.alive = false;
+game.gameOver();
+check(
+  'при смерти на руки уходит 5%',
+  game.wallet === 50,
+  `${game.wallet} ʍ`,
+);
+check(
+  'инвентарь после смерти очищен',
+  game.matchInventory.medkit === 0 && game.inventory.medkit === 0,
+  `матч ${game.matchInventory.medkit}, запас ${game.inventory.medkit}`,
+);
+game.player.alive = true;
 
 const knifeSwatches = window.document.querySelectorAll('[data-knife-skin]');
 check('в настройках четыре скина ножа', knifeSwatches.length === 4, String(knifeSwatches.length));

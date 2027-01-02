@@ -9,7 +9,7 @@ import {
   loadStats,
   recordRun,
 } from './config.js';
-import { buildWorld } from './world.js';
+import { buildWorld, EvacZone } from './world.js';
 import { Player } from './player.js';
 import { WeaponSystem } from './weapon.js';
 import { EnemyManager } from './enemies.js';
@@ -17,7 +17,19 @@ import { Effects } from './effects.js';
 import { Sfx } from './audio.js';
 import { Input } from './input.js';
 import { UI } from './ui.js';
-import { Pickups } from './pickups.js';
+import {
+  buy as buyItem,
+  deathReward,
+  isEvacWave,
+  killReward,
+  loadInventory,
+  loadWallet,
+  nextEvacWave,
+  saveInventory,
+  saveWallet,
+  shopItems,
+  waveMultiplier,
+} from './economy.js';
 import { KNIFE_SKIN_KEYS, knifeSkin } from './models/knife.js';
 import { loadTexturePack } from './models/textures.js';
 import { Gyro } from './gyro.js';
@@ -97,8 +109,14 @@ class Game {
     this.perf = { frames: 0, acc: 0, scale: 1, fps: 60, lastFps: 60, slow: 0, fast: 0, renderAcc: 0 };
     this.weaponShown = 'rifle';
     this.crosshairTick = 0;
-    // остаток действия энергетика, сек
-    this.energyTimer = 0;
+    // экономика: кошелёк и купленный в лобби инвентарь живут между вылазками
+    this.wallet = loadWallet();
+    this.inventory = loadInventory();
+    this.matchInventory = { medkit: 0, energy: 0 };
+    this.matchMoney = 0;
+    this.evacOpen = false;
+    // на какой волне выход уже показан: чтобы «ДАЛЬШЕ» не открывало его снова
+    this.evacTaken = 0;
 
     this.updater = new Updater({
       currentVersion: APP_VERSION,
@@ -133,6 +151,9 @@ class Game {
     this.ui.setLobbyWeapon(knifeSkin(settings.knifeSkin).label.toUpperCase());
     this.ui.setLobbyPerk(knifeSkin(settings.knifeSkin).perkTitle, knifeSkin(settings.knifeSkin).perk);
     this.ui.setLobbyInput(this.input ? this.input.isTouch : true);
+    this.ui.setShop(this.wallet, this.inventory);
+    this.ui.setLobbyWallet(this.wallet);
+    this.ui.setEnergyThreshold(CONFIG.energy.boostThreshold);
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.ui.setFpsVisible(!!settings.showFps);
     this.ui.setUpdateState(this.updater);
@@ -224,7 +245,8 @@ class Game {
     this.enemies.onKill = (enemy, headshot) => this.onKill(enemy, headshot);
     this.enemies.onPlayerDamage = (amount, dx, dz) => this.onPlayerDamage(amount, dx, dz);
 
-    this.pickups = new Pickups(this.scene, this.effects, this.audio);
+    // выход эвакуации: открывается на 10, 20, 30… волнах
+    this.evac = new EvacZone(this.scene);
 
     this.raycaster = new THREE.Raycaster();
     this.raycaster.far = CONFIG.weapon.range;
@@ -273,6 +295,11 @@ class Game {
     on('menuBtn', () => this.toMenu());
     on('overMenuBtn', () => this.toMenu());
     on('hudPause', () => this.togglePause());
+    on('evacGoBtn', () => this.extract());
+    on('evacSkipBtn', () => this.skipEvac());
+
+    this.ui.onShopBuy = (key) => this.buyShopItem(key);
+    this.ui.onUseItem = (key) => this.useItem(key);
 
     this.ui.onSensitivity = (value) => {
       this.sensitivity = value;
@@ -487,15 +514,17 @@ class Game {
   updatePlaying(dt) {
     const look = this.input.look;
 
-    // энергетик: ускорение бега и быстрая перезарядка
-    if (this.energyTimer > 0) this.energyTimer = Math.max(0, this.energyTimer - dt);
-    const boosted = this.energyTimer > 0;
+    // энергетик: ускорение только пока шкала выше красной отметки (75%)
+    const boosted = this.player.energyBoosted;
     // способность ножа работает, только пока нож в руках
     const perk = this.knifePerk();
-    this.player.speedBoost = (boosted ? CONFIG.pickups.energySpeed : 1) * perk.speed;
+    this.player.speedBoost = (boosted ? CONFIG.energy.boost : 1) * perk.speed;
     this.player.airStrafe = !!perk.airStrafe;
     this.player.holdJump = !!perk.holdJump;
-    this.weapon.reloadSpeed = (boosted ? 1 / CONFIG.pickups.energyReload : 1) * perk.reload;
+    this.weapon.reloadSpeed = perk.reload;
+
+    if (this.input.hasAction('medkit')) this.useItem('medkit');
+    if (this.input.hasAction('energyDrink')) this.useItem('energy');
     if (look.x !== 0 || look.y !== 0) this.player.addLook(look.x, look.y, this.sensitivity);
     this.gyro.consume(this.player, dt);
 
@@ -530,9 +559,14 @@ class Game {
     }
 
     this.enemies.update(dt, this.player, this.camera, this.time);
-    this.pickups.update(dt, this.player, (kind, amount) => this.collectPickup(kind, amount));
+    this.evac.update(dt);
 
     this.updateWaves(dt);
+
+    if (this.evacOpen && this.evac.contains(this.player.pos)) {
+      this.extract();
+      return;
+    }
 
     // подсветка прицела, когда под ним враг
     this.crosshairTick += dt;
@@ -550,26 +584,111 @@ class Game {
   }
 
   updateWaves(dt) {
-    if (this.enemies.waveCleared) {
-      if (!this.betweenWaves) {
-        this.betweenWaves = true;
-        this.breakTimer = CONFIG.waves.breakTime;
-        this.score += 50 * Math.max(1, this.wave);
-        this.ui.toast(`ВОЛНА ${this.wave} ЗАЧИЩЕНА`, 2.2);
-        this.audio.waveClear();
-        this.pickups.spawnWaveDrops(this.world, this.player);
-      } else {
-        this.breakTimer -= dt;
-        if (this.breakTimer <= 0) {
-          this.betweenWaves = false;
-          this.startNextWave();
-        }
+    if (!this.enemies.waveCleared) return;
+
+    if (!this.betweenWaves) {
+      this.betweenWaves = true;
+      this.breakTimer = CONFIG.waves.breakTime;
+      this.score += 50 * Math.max(1, this.wave);
+      this.audio.waveClear();
+
+      // на 10, 20, 30… волне открывается выход: можно уйти с деньгами
+      if (isEvacWave(this.wave) && this.evacTaken !== this.wave) {
+        this.openEvac();
+        return;
       }
+      this.ui.toast(`ВОЛНА ${this.wave} ЗАЧИЩЕНА`, 2.2);
+      return;
     }
+
+    // пока выход открыт, передышка не заканчивается: игрок сам решает
+    if (this.evacOpen) return;
+
+    this.breakTimer -= dt;
+    if (this.breakTimer <= 0) {
+      this.betweenWaves = false;
+      this.startNextWave();
+    }
+  }
+
+  /** Открыть выход эвакуации на текущей волне. */
+  openEvac() {
+    this.evacOpen = true;
+    this.evacTaken = this.wave;
+    this.evac.show();
+    this.ui.setEvacOpen(true, { wave: this.wave, money: this.matchMoney });
+    this.ui.toast(`ВОЛНА ${this.wave}: ВЫХОД ОТКРЫТ`, 3);
+    this.audio.waveStart();
+  }
+
+  /** Закрыть выход и идти дальше. */
+  skipEvac() {
+    if (!this.evacOpen) return;
+    this.evacOpen = false;
+    this.evac.hide();
+    this.ui.setEvacOpen(false);
+    this.betweenWaves = false;
+    this.breakTimer = 0.6;
+  }
+
+  /** Уйти через эвакуацию: деньги целиком, инвентарь остаётся. */
+  extract() {
+    if (this.state !== 'playing') return;
+    const money = Math.floor(this.matchMoney);
+    this.wallet = saveWallet(this.wallet + money);
+    this.inventory = saveInventory(this.matchInventory);
+    this.endRun('extracted', money);
+  }
+
+  /** Купить предмет в лобби. */
+  buyShopItem(key) {
+    const result = buyItem(this.wallet, this.inventory, key);
+    if (!result.ok) {
+      this.ui.toast(result.reason === 'не хватает метровалюты' ? 'НЕ ХВАТАЕТ МЕТРОВАЛЮТЫ' : result.reason, 1.8);
+      return false;
+    }
+    this.wallet = saveWallet(result.wallet);
+    this.inventory = saveInventory(result.inventory);
+    this.ui.setShop(this.wallet, this.inventory);
+    this.ui.setLobbyWallet(this.wallet);
+    this.ui.toast(`${result.item.label.toUpperCase()} КУПЛЕН`, 1.4);
+    return true;
+  }
+
+  /** Применить предмет в бою. */
+  useItem(key) {
+    if (this.state !== 'playing') return false;
+    if ((this.matchInventory[key] || 0) <= 0) {
+      this.ui.toast(key === 'medkit' ? 'НЕТ АПТЕЧЕК' : 'НЕТ ЭНЕРГЕТИКОВ', 1.2);
+      return false;
+    }
+    if (key === 'medkit') {
+      const healed = this.player.heal(CONFIG.shop.medkit.heal);
+      if (healed < 1) {
+        this.ui.toast('HP ПОЛНОЕ', 1.1);
+        return false;
+      }
+      this.matchInventory.medkit -= 1;
+      this.ui.toast(`АПТЕЧКА +${Math.round(healed)} HP`, 1.2);
+      this.audio.pickup();
+      this.syncHUD();
+      return true;
+    }
+    const added = this.player.addEnergy(CONFIG.shop.energy.charge);
+    if (added < 1) {
+      this.ui.toast('ШКАЛА ПОЛНАЯ', 1.1);
+      return false;
+    }
+    this.matchInventory.energy -= 1;
+    this.ui.toast(`ЭНЕРГЕТИК +${Math.round(added)}`, 1.2);
+    this.audio.pickup();
+    this.syncHUD();
+    return true;
   }
 
   startNextWave() {
     this.wave += 1;
+    this.evacTaken = 0;
     this.waveTotal = this.enemies.queueWave(this.wave);
     this.audio.waveStart();
     this.ui.toast(`ВОЛНА ${this.wave}`, 1.6);
@@ -778,8 +897,12 @@ class Game {
     const base = enemy.def.score;
     const bonus = headshot ? 50 : 0;
     this.score += base + bonus;
+    const money = killReward(enemy.type, this.wave);
+    this.matchMoney += money;
     this.audio.kill();
-    this.ui.addKill(`${enemy.def.label || 'Робот'} <b>+${base + bonus}</b>${headshot ? ' ✦' : ''}`);
+    this.ui.addKill(
+      `${enemy.def.label || 'Робот'} <b>+${money}${CONFIG.economy.currency}</b>${headshot ? ' ✦' : ''}`,
+    );
   }
 
   onPlayerDamage(amount, dx, dz) {
@@ -797,27 +920,6 @@ class Game {
       this.player.vel.x += dx * 3.2;
       this.player.vel.z += dz * 3.2;
     }
-  }
-
-  collectPickup(kind, amount) {
-    if (kind === 'health') {
-      const healed = this.player.heal(amount);
-      this.ui.toast(healed > 0.5 ? `АПТЕЧКА +${Math.round(healed)} HP` : 'АПТЕЧКА (HP ПОЛНОЕ)', 1.2);
-      return;
-    }
-    if (kind === 'bandage') {
-      const healed = this.player.heal(amount);
-      this.ui.toast(healed > 0.5 ? `БИНТ +${Math.round(healed)} HP` : 'БИНТ (HP ПОЛНОЕ)', 1.1);
-      return;
-    }
-    if (kind === 'energy') {
-      this.energyTimer = Math.max(this.energyTimer, amount);
-      this.player.speedBoost = CONFIG.pickups.energySpeed;
-      this.ui.toast('ЭНЕРГЕТИК · УСКОРЕНИЕ', 1.4);
-      return;
-    }
-    const added = this.player.addArmor(amount);
-    this.ui.toast(`+${Math.round(added)} БРОНИ`, 1.1);
   }
 
   /**
@@ -865,15 +967,19 @@ class Game {
       score: this.score,
       health: this.player.health,
       maxHealth: CONFIG.player.maxHealth,
-      armor: this.player.armor,
-      maxArmor: CONFIG.player.maxArmor,
+      money: Math.floor(this.matchMoney),
+      energy: this.player.energy,
+      maxEnergy: CONFIG.energy.max,
+      energyThreshold: CONFIG.energy.boostThreshold,
+      energyBoosted: this.player.energyBoosted,
+      medkits: this.matchInventory.medkit,
+      energyDrinks: this.matchInventory.energy,
       ammo: weapon.ammo,
       magSize: weapon.magSize,
       showReloadHint: !weapon.isMelee && (weapon.ammo === 0 || weapon.reloading),
       weaponIsMelee: weapon.isMelee,
       spread: weapon.spread,
       speedRatio: this.player.speedRatio,
-      buffTime: this.energyTimer,
       waveTotal: this.waveTotal,
       waveClearedFraction: Math.max(0, Math.min(1, cleared)),
     });
@@ -890,12 +996,19 @@ class Game {
     this.player.reset();
     this.weapon.reset();
     this.weapon.reloadSpeed = 1;
-    this.energyTimer = 0;
     this.weaponShown = this.weapon.current;
     this.ui.setWeapon(this.weapon.name, this.weapon.isMelee);
     this.enemies.reset();
-    this.pickups.clear();
     this.effects.reset();
+    this.evac.hide();
+    this.evacOpen = false;
+    this.evacTaken = 0;
+    this.ui.setEvacOpen(false);
+
+    // купленное в лобби берём с собой; тратится из матчевой копии
+    this.inventory = loadInventory();
+    this.matchInventory = { medkit: this.inventory.medkit, energy: this.inventory.energy };
+    this.matchMoney = 0;
 
     this.score = 0;
     this.kills = 0;
@@ -1027,13 +1140,36 @@ class Game {
   }
 
   gameOver() {
-    if (this.state === 'over') return;
-    this.state = 'over';
+    if (this.state === 'over' || this.state === 'extracted') return;
+    // убили: на руках остаётся только 5% нафармленного, инвентарь в матче сгорает
+    const kept = deathReward(this.matchMoney);
+    this.wallet = saveWallet(this.wallet + kept);
+    this.inventory = saveInventory({ medkit: 0, energy: 0 });
+    this.matchInventory = { medkit: 0, energy: 0 };
+    this.endRun('dead', kept);
+  }
+
+  /** Общий финал вылазки: экран результатов, рекорды, статистика. */
+  endRun(reason, money) {
+    this.state = reason === 'extracted' ? 'extracted' : 'over';
+    this.evac.hide();
+    this.evacOpen = false;
+    this.ui.setEvacOpen(false);
     this.input.setEnabled(false);
     this.input.releaseLock();
     this.audio.stopAmbient();
     this.ui.setTouchVisible(false);
-    this.ui.showResults({ wave: this.wave, score: this.score, kills: this.kills });
+    this.ui.showResults({
+      wave: this.wave,
+      score: this.score,
+      kills: this.kills,
+      reason,
+      money,
+      matchMoney: Math.floor(this.matchMoney),
+      wallet: this.wallet,
+    });
+    this.ui.setLobbyWallet(this.wallet);
+    this.ui.setShop(this.wallet, this.inventory);
     if (this.score > this.best) {
       this.best = this.score;
       saveBest(this.best);
@@ -1051,7 +1187,9 @@ class Game {
     this.input.releaseLock();
     this.audio.stopAmbient();
     this.enemies.reset();
-    this.pickups.clear();
+    this.evac.hide();
+    this.evacOpen = false;
+    this.ui.setEvacOpen(false);
     this.player.reset();
     this.weapon.reset();
     this.weaponShown = this.weapon.current;

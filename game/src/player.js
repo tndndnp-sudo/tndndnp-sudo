@@ -20,7 +20,8 @@ export class Player {
     this.yaw = P.spawn.yaw;
     this.pitch = 0;
     this.health = P.maxHealth;
-    this.armor = 0;
+    // шкала энергетиков: 0..CONFIG.energy.max, копится из магазина
+    this.energy = 0;
     this.speedBoost = 1;
     // золотой нож: стрейф в прыжке с разгоном и зажатый прыжок
     this.airStrafe = false;
@@ -200,16 +201,10 @@ export class Player {
     return this.camera.position;
   }
 
-  /** Возвращает реально снятое здоровье. */
+  /** Возвращает реально снятое здоровье. Брони нет: весь урон идёт в здоровье. */
   damage(amount) {
     if (!this.alive) return 0;
-    let remaining = amount;
-    if (this.armor > 0) {
-      const absorbed = Math.min(this.armor, remaining * 0.6);
-      this.armor -= absorbed;
-      remaining -= absorbed;
-    }
-    this.health -= remaining;
+    this.health -= amount;
     this.hurtTimer = 0.35;
     this.addShake(0.16 + Math.min(0.2, amount * 0.005));
     if (this.health <= 0) {
@@ -225,9 +220,16 @@ export class Player {
     return this.health - before;
   }
 
-  addArmor(amount) {
-    const before = this.armor;
-    this.armor = Math.min(P.maxArmor, this.armor + amount);
-    return this.armor - before;
+  /** Энергетик: набирает шкалу, выше 75% даёт ускорение (считает main.js). */
+  addEnergy(amount) {
+    const max = CONFIG.energy.max;
+    const before = this.energy;
+    this.energy = Math.min(max, this.energy + amount);
+    return this.energy - before;
+  }
+
+  /** Шкала выше красной отметки — ускорение работает. */
+  get energyBoosted() {
+    return this.energy > CONFIG.energy.max * CONFIG.energy.boostThreshold;
   }
 }

@@ -15,11 +15,11 @@ const stubWorld = { colliders: [], spawnCandidates: [], half: CONFIG.arena.half 
 
 const ENEMY_ORDER = ['drone', 'shooter', 'brute', 'skinwalker', 'reaper', 'executioner'];
 
+// В игре остались только два предмета: аптечка и энергетик из магазина.
+// Броня убрана, бинт больше не выпадает — модели остались, но в каталог не идут.
 const PICKUP_META = {
-  health: { label: 'Аптечка', accent: 0x3bffa2, note: '+35 HP' },
-  bandage: { label: 'Бинт', accent: 0xf1e6cf, note: '+16 HP' },
-  energy: { label: 'Энергетик', accent: 0x35f0ff, note: 'ускорение 9 с' },
-  armor: { label: 'Броня', accent: 0x35c6ff, note: '+40 брони' },
+  health: { label: 'Аптечка', accent: 0x3bffa2, note: '+50 HP' },
+  energy: { label: 'Энергетик', accent: 0x35f0ff, note: '+50 к шкале' },
 };
 
 export const GROUPS = ['Персонажи', 'Предметы', 'Оружие', 'Карта'];
