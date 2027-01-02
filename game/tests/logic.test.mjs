@@ -42,11 +42,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(76, 16 / 9, 0.05, 340);
 scene.add(camera);
 
-// Основная арена в тестах — всегда заводская, чтобы набор проверок не зависел
-// от того, какой .txt сейчас вставлен в game/src/content/pack.js.
-// Свой контент проверяется отдельным блоком ниже (он читает CONTENT из игры).
-const { defaultPack: defaultPackForTests } = await import('../src/content/templates.js');
-const world = buildWorld(scene, { shadows: true, content: defaultPackForTests() });
+const world = buildWorld(scene, { shadows: true });
 check('мир собран: коллайдеры', world.colliders.length > 15, `colliders=${world.colliders.length}`);
 check('мир собран: меши для рейкаста', world.targets.length >= 3, `targets=${world.targets.length}`);
 check(
@@ -468,12 +464,7 @@ const { sanitizePack } = await import('../src/content/validate.js');
 const { drawFloorTexture } = await import('../src/content/texgen.js');
 
 check('контент по умолчанию подключён', CONTENT && CONTENT.format === 'gryaz-arena-content', CONTENT.format);
-const { CUSTOM_PACK } = await import('../src/content/pack.js');
-check(
-  'признак своего контента совпадает с pack.js',
-  IS_CUSTOM_CONTENT === (CUSTOM_PACK !== null && CUSTOM_PACK !== undefined),
-  IS_CUSTOM_CONTENT ? 'игра на своём контенте' : 'заводская игра',
-);
+check('без своего .txt игра не считается кастомной', IS_CUSTOM_CONTENT === false);
 check(
   'в стандартном пакете три робота с деталями',
   ['drone', 'shooter', 'brute'].every((k) => CONTENT.characters[k].parts.length > 0),
