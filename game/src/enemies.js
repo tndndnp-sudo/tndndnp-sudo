@@ -4,7 +4,7 @@ import { resolveCircle, clampToBounds, pointInCollider, circleBlocked } from './
 import { EXTRA_CHARACTERS, buildExtraModel } from './models/characters.js';
 import { getTexture } from './models/textures.js';
 
-const ENEMY_TYPES = {
+export const ENEMY_TYPES = {
   drone: {
     hp: 46,
     speed: 5.3,
@@ -20,6 +20,7 @@ const ENEMY_TYPES = {
     bodyColor: 0x25121f,
     accent: 0xff2f7d,
     flying: true,
+    texture: 'steel',
     label: 'Дрон',
   },
   shooter: {
@@ -40,6 +41,7 @@ const ENEMY_TYPES = {
     bodyColor: 0x1d2030,
     accent: 0xffa03b,
     flying: true,
+    texture: 'cloth',
     label: 'Стрелок',
   },
   brute: {
@@ -58,6 +60,7 @@ const ENEMY_TYPES = {
     accent: 0xb04bff,
     flying: false,
     dash: true,
+    texture: 'bone',
     label: 'Тяжёлый',
   },
   // Скинволкер, жнец с косой и палач живут в models/characters.js

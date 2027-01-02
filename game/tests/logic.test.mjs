@@ -521,6 +521,13 @@ check(
     EXTRA_CHARACTERS.reaper.hp > EXTRA_CHARACTERS.skinwalker.hp,
   `hp ${EXTRA_CHARACTERS.skinwalker.hp}/${EXTRA_CHARACTERS.reaper.hp}/${EXTRA_CHARACTERS.executioner.hp}`,
 );
+const { ENEMY_TYPES } = await import('../src/enemies.js');
+const { TEXTURES } = await import('../src/models/textures.js');
+check(
+  'текстурпак: у всех врагов своя процедурная текстура',
+  Object.values(ENEMY_TYPES).every((def) => TEXTURES.includes(def.texture)),
+  Object.entries(ENEMY_TYPES).map(([type, def]) => `${type}:${def.texture}`).join(', '),
+);
 check(
   'модели остаются низкополигональными',
   EXTRA_TYPES.every((type) => countTris(built[type].holder) < 2000),
